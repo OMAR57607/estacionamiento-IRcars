@@ -1,0 +1,8 @@
+# Herramientas del análisis de salud del repositorio (`scripts/salud_repo.py`).
+#
+# Aparte de requirements.txt por la misma razón que requirements-build.txt:
+# nada de esto se carga al atender una petición, y no debe instalarse en el
+# servidor. Versiones fijadas para que el mismo commit dé el mismo veredicto.
+coverage==7.18.0                # Cobertura de pruebas
+pip-audit==2.10.1               # Vulnerabilidades publicadas en las dependencias
+bandit==1.9.4                   # Patrones riesgosos en el código propio

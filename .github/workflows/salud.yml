@@ -1,0 +1,75 @@
+# Análisis de salud del repositorio.
+#
+# Las pruebas responden «¿hace el código lo que debe?». Esto responde otra
+# cosa: ¿está el repositorio en buen estado para seguir operando? Cobertura,
+# dependencias con vulnerabilidades publicadas, patrones riesgosos en el
+# código y la configuración de producción. El detalle está en
+# `scripts/salud_repo.py`, que también se corre a mano.
+#
+# **Solo avisa.** Nunca pone en rojo una propuesta: los hallazgos salen como
+# avisos en la propuesta y como resumen en la pestaña del flujo. Cuando el
+# repositorio esté limpio, se endurece pasando `--estricto` al script.
+
+name: Salud del repositorio
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  # Cada lunes: una vulnerabilidad nueva se publica sin que nadie toque el
+  # repositorio, y sin esta corrida nadie se enteraría hasta el siguiente
+  # cambio. 13:17 UTC son las 7:17 en la Ciudad de México.
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: salud-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  salud:
+    name: Análisis de salud
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      # Mismo entorno que el flujo de pruebas: la cobertura se mide sobre la
+      # misma suite. La revisión de producción usa su propia clave aleatoria.
+      DJANGO_SECRET_KEY: clave-de-integracion-continua-sin-valor-alguno
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: testserver,localhost
+      DATABASE_URL: sqlite:///salud-ci.sqlite3
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-salud.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-salud.txt
+
+      - name: Analizar
+        run: python scripts/salud_repo.py --directorio salud-reporte
+
+      # Los reportes completos de cada herramienta, por si el resumen no
+      # basta. Se conservan un mes: lo vigente es siempre la última corrida.
+      - name: Guardar reportes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salud-reporte
+          path: salud-reporte/
+          retention-days: 30

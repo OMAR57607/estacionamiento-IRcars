@@ -435,6 +435,32 @@ lógica pura y corren en milisegundos.
 > PostgreSQL rechazó el `FOR UPDATE`. En SQLite no se manifestó porque ahí
 > `select_for_update` se ignora en silencio.
 
+### Salud del repositorio
+
+El flujo `.github/workflows/salud.yml` corre en cada *pull request*, en cada
+*push* a `main`, cada lunes y a mano desde la pestaña *Actions*. Revisa cinco
+cosas y deja el reporte en el resumen del flujo y como artefacto (`salud.md`):
+
+| Revisión | Herramienta | Avisa cuando… |
+|---|---|---|
+| Cobertura de pruebas | `coverage` | baja del umbral (`SALUD_COBERTURA_MINIMA`, 85 % por omisión) |
+| Dependencias vulnerables | `pip-audit` | alguna versión fijada tiene un aviso de seguridad publicado |
+| Seguridad del código | `bandit` | hay hallazgos de severidad media o alta |
+| Configuración de despliegue | `manage.py check --deploy` | Django advierte algo con `DEBUG=False` |
+| Dependencias desactualizadas | `pip list --outdated` | solo informa; no cuenta como aviso |
+
+Por ahora **solo avisa**: marca los hallazgos como advertencias, pero no pone
+en rojo el *pull request*. Para endurecerlo basta con agregar `--estricto` al
+paso del flujo; entonces cualquier aviso lo hace fallar.
+
+```bash
+pip install -r requirements.txt -r requirements-salud.txt
+python scripts/salud_repo.py --directorio salud-reporte   # deja salud-reporte/salud.md
+```
+
+Un falso positivo de `bandit` se silencia en la línea con `# nosec <regla>` y
+un comentario que explique por qué es seguro; nunca para todo el archivo.
+
 ---
 
 ## API

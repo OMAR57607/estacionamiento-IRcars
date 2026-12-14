@@ -378,7 +378,11 @@ def _envolver(piezas: list[str], ancho: int, alto: int) -> str:
     # lo mismo que no estar. Con él, la gráfica se desplaza de lado dentro de
     # su tarjeta —igual que ya hacen las tablas de esta aplicación— y el texto
     # conserva su tamaño.
-    return mark_safe(
+    #
+    # `mark_safe` es seguro aquí y está revisado: las piezas ya llegan
+    # escapadas (todo texto pasa por `_texto`, que usa `html.escape`) y el
+    # resto son números. Lo fija la prueba que mete una placa con marcado.
+    return mark_safe(  # nosec B308 B703
         f'<div class="grafico-envoltura">'
         f'<svg viewBox="0 0 {ancho} {alto}" role="img" '
         f'preserveAspectRatio="xMidYMid meet" '
