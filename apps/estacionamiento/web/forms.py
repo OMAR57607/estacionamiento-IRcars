@@ -967,8 +967,9 @@ class PrecioLockerForm(forms.Form):
     """
     Precio de los lockers: las dos cifras que se exhiben.
 
-    El mínimo y la tolerancia no se capturan: se derivan de la cuota en el
-    dominio, para que un cambio de precio no deje reglas de la cuota anterior.
+    La regla —hora o fracción, mínimo una hora— no se captura: se deriva de
+    la cuota en el dominio, para que un cambio de precio no deje reglas de la
+    cuota anterior.
     """
 
     cuota_hora = forms.DecimalField(

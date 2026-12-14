@@ -49,10 +49,10 @@ class TestPrecio:
             (1, "10.00"),      # mínimo: una hora
             (45, "10.00"),
             (60, "10.00"),
-            (75, "12.50"),     # dentro de la tolerancia: tiempo real
-            (76, "20.00"),     # al rebasarla: la hora completa
+            (61, "20.00"),     # hora o fracción: 1 h 1 min son dos horas
+            (75, "20.00"),
             (120, "20.00"),
-            (136, "25.00"),    # tres horas costarían $30: se cobra el día
+            (121, "25.00"),    # tres horas costarían $30: se cobra el día
             (8 * 60, "25.00"),
             (24 * 60, "25.00"),
         ],
@@ -66,11 +66,11 @@ class TestPrecio:
     def test_los_segundos_no_se_cobran(self):
         cobro = dominio.cotizar_renta(
             entrada=INICIO,
-            salida=INICIO + timedelta(minutes=75, seconds=59),
+            salida=INICIO + timedelta(minutes=60, seconds=59),
             parametros=PRECIO,
         )
-        assert cobro.minutos == 75
-        assert cobro.importe == Decimal("12.50")
+        assert cobro.minutos == 60
+        assert cobro.importe == Decimal("10.00")
 
     def test_el_desglose_dice_que_es_un_locker(self):
         cobro = dominio.cotizar_renta(
@@ -114,3 +114,12 @@ class TestCorte:
         assert resumen.total_lockers == Decimal("0.00")
         assert resumen.cobros_locker == 0
         assert resumen.efectivo_esperado == Decimal("100.00")
+
+
+class TestReglaEnPalabras:
+    def test_dice_hora_o_fraccion_y_no_proporcional(self):
+        from apps.estacionamiento import reglas
+
+        frases = " ".join(reglas.en_palabras(PRECIO))
+        assert "hora o fracción" in frases
+        assert "en proporción" not in frases

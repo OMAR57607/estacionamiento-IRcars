@@ -1076,7 +1076,7 @@ class TarifaLocker(models.Model):
     Precio de la renta de lockers.
 
     Solo se capturan las dos cifras que se exhiben —por hora y todo el día—;
-    el mínimo y la tolerancia se derivan de ellas en el dominio
+    la regla —hora o fracción, mínimo una hora— se deriva de ellas en el dominio
     (`domain.lockers.parametros`). Se conserva el histórico completo, igual
     que con las tarifas: un precio no se edita, se crea otro.
     """

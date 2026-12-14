@@ -11,16 +11,13 @@ cálculo, la misma aritmética de minutos y el mismo redondeo. Lo único propio
 de los lockers es el acomodo físico y el precio que se les exhibe.
 
 El precio que pidió el dueño: **$10 la hora, $25 todo el día**. Se expresa con
-los parámetros que el motor ya entiende —cuota por hora y tope diario— y con la
-misma regla de cobro que el negocio definió para la motocicleta, que también
-cuesta $10 la hora:
+los parámetros que el motor ya entiende —cuota por hora, bloque de cobro y
+tope diario— con la regla que fijó el dueño, **hora o fracción**:
 
-* Nunca se cobra menos de una hora ($10): el locker se ocupa aunque sea un
-  rato, y ese es el precio mínimo exhibido.
-* Pasada cada hora cumplida hay 15 minutos de tolerancia: dentro de ellos se
-  cobra el tiempo real; al rebasarlos, la hora completa.
-* Nunca más de $25 por cada día (24 horas) iniciado: a partir de la tercera
-  hora el cliente ya paga el día completo, y no más.
+* Cada hora iniciada se cobra completa, sin tolerancia: 1 h 1 min son dos
+  horas, $20. Es un bloque de 60 minutos, el máximo que el motor admite.
+* Nunca más de $25 por cada día (24 horas) iniciado: desde la tercera hora
+  el cliente ya paga el día completo, y no más.
 * Devuelto dentro del primer minuto no se cobra: es la misma regla del motor
   para cualquier estancia de cero minutos completos, y es lo que corresponde
   a quien se arrepiente frente a la caja.
@@ -52,7 +49,8 @@ TOTAL_LOCKERS = COLUMNAS * FILAS
 # vuelven a leer en ningún cobro.
 CUOTA_HORA_INICIAL = Decimal("10.00")
 TOPE_DIARIO_INICIAL = Decimal("25.00")
-MINUTOS_TOLERANCIA = 15
+# Hora o fracción: el bloque de cobro es la hora completa.
+FRACCION_MINUTOS = 60
 
 
 def posicion(numero: int, columnas: int = COLUMNAS) -> tuple[int, int]:
@@ -74,7 +72,7 @@ def parametros(
     """
     Los parámetros de cobro de un locker a partir de su precio.
 
-    El cobro mínimo es una hora y la tolerancia la del negocio. Se derivan de
+    Hora o fracción, sin tolerancia, y un mínimo de una hora. Se derivan de
     la cuota en lugar de capturarse aparte para que un cambio de precio no
     pueda dejar un mínimo de la cuota anterior: con cuota de $12 y mínimo de
     $10, la primera hora costaría distinto según se mire.
@@ -89,8 +87,8 @@ def parametros(
     return ParametrosTarifa(
         cuota_hora=cuota_hora,
         minutos_cortesia=0,
-        fraccion_minutos=1,
-        minutos_tolerancia=MINUTOS_TOLERANCIA,
+        fraccion_minutos=FRACCION_MINUTOS,
+        minutos_tolerancia=0,
         cobro_minimo=cuota_hora,
         tope_diario=tope_diario,
     )

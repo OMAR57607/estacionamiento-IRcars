@@ -117,6 +117,11 @@ class TestCobro:
         # El locker queda libre para otro cliente.
         assert sl.rentar(numero=1, operador=cajero).estado == EstadoRenta.ABIERTA
 
+    def test_una_hora_y_un_minuto_cuesta_20(self, cajero, turno):
+        renta = _rentar_hace(61, operador=cajero)
+        renta = sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+        assert renta.importe == Decimal("20.00")
+
     def test_todo_el_dia_cuesta_25(self, cajero, turno):
         renta = _rentar_hace(9 * 60, operador=cajero)
         renta = sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
