@@ -1,0 +1,132 @@
+{% extends "estacionamiento/base.html" %}
+{% load moneda %}
+
+{% block titulo %}Locker {{ locker.numero }}{% endblock %}
+
+{% comment %}
+  Un locker: si está libre, se entrega; si está en uso, se cobra. En dos pasos
+  como la caja: esta pantalla informa el importe de este instante y el botón
+  cobra con el importe que el servidor recalcula al confirmar.
+{% endcomment %}
+
+{% block contenido %}
+<div class="encabezado-pantalla">
+  <h1>Locker {{ locker.numero }}</h1>
+  <a class="boton fantasma angosto" href="{% url 'web:lockers' %}">Todos los lockers</a>
+</div>
+
+{% if renta %}
+  {% if not puede_cobrar %}
+    <div class="aviso warning">
+      {% if turno_actual %}
+        <strong>El turno {{ turno_actual.pk }} viene de otra jornada.</strong>
+        Ciérrelo antes de cobrar: el efectivo de dos días en un mismo corte deja
+        la diferencia sin lectura posible.
+      {% else %}
+        <strong>No tiene un turno de caja abierto.</strong>
+        El cobro del locker entra al corte: abra turno antes de cobrar.
+      {% endif %}
+      <a href="{% url 'web:turno' %}">Ir a turno</a>
+    </div>
+  {% endif %}
+
+  <div class="tarjeta destacada angosta">
+    <h2>Cobrar locker {{ locker.numero }} <span class="pildora por-vencer">En uso</span></h2>
+    <dl class="pares">
+      {% if renta.referencia %}<div><dt>Cliente</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
+      <div><dt>Código</dt><dd>{{ renta.codigo }}</dd></div>
+      <div><dt>Rentado</dt><dd>{{ renta.entrada_en|date:"d/m/Y H:i" }}</dd></div>
+      <div><dt>Tiempo</dt><dd>{{ cobro.minutos|duracion }}</dd></div>
+      <div><dt>Precio</dt><dd>{{ renta.tarifa.cuota_hora|pesos }} la hora{% if renta.tarifa.tope_diario %} · {{ renta.tarifa.tope_diario|pesos }} todo el día{% endif %}</dd></div>
+    </dl>
+
+    <p class="cifra">{{ cobro.importe|pesos }}</p>
+    {% if cobro.cotizacion.es_cortesia %}
+      <p class="ayuda">Sin costo: se devuelve dentro del primer minuto.</p>
+    {% elif cobro.cotizacion.tope_diario_aplicado %}
+      <p class="ayuda">Se cobra el precio de todo el día: es menos que las horas sueltas.</p>
+    {% elif cobro.cotizacion.cobro_minimo_aplicado %}
+      <p class="ayuda">Mínimo de una hora.</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'web:locker_cobrar' renta.uuid %}">
+      {% csrf_token %}
+      <div class="atajos" data-atajos hidden aria-label="Atajos de pago">
+        <button type="button" data-monto="{{ cobro.importe }}">Exacto</button>
+        {% for billete in atajos %}<button type="button" data-monto="{{ billete }}">${{ billete }}</button>{% endfor %}
+      </div>
+      <label for="{{ form_cobro.pago_recibido.id_for_label }}">{{ form_cobro.pago_recibido.label }}</label>
+      {{ form_cobro.pago_recibido }}
+      <p class="estimado" id="cambio-estimado" aria-live="polite"></p>
+      <p class="ayuda">{{ form_cobro.pago_recibido.help_text }}</p>
+      <button type="submit" class="boton alto" {% if not puede_cobrar %}disabled{% endif %}>Cobrar y liberar el locker {{ locker.numero }}</button>
+    </form>
+    <a class="boton fantasma" href="{% url 'web:locker_renta' renta.uuid %}">Ver comprobante de la renta</a>
+
+    {% if es_administrativo %}
+    <details class="detalle-plegado">
+      <summary>Cancelar la renta sin cobrar</summary>
+      <p class="ayuda">
+        Solo si se registró por error y no se entregó la llave. Queda a su
+        nombre, con el motivo, y el locker vuelve a quedar libre.
+      </p>
+      <form method="post" action="{% url 'web:locker_cancelar' renta.uuid %}" class="pila"
+            data-confirma="¿Cancelar sin cobro la renta del locker {{ locker.numero }}?">
+        {% csrf_token %}
+        {% for campo in form_cancelar %}
+          <div><label for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}</div>
+        {% endfor %}
+        <button type="submit" class="boton peligro">Cancelar la renta</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+
+{% elif not locker.activo %}
+  <div class="tarjeta angosta">
+    <h2>Locker {{ locker.numero }} <span class="pildora vencida">Fuera de servicio</span></h2>
+    <p class="detalle-cobro">No se puede rentar hasta que vuelva a servicio.</p>
+    {% if es_administrativo %}
+      <form method="post" action="{% url 'web:locker_servicio' locker.numero %}">
+        {% csrf_token %}
+        <input type="hidden" name="activo" value="1">
+        <button type="submit" class="boton secundario">Volver a poner en servicio</button>
+      </form>
+    {% endif %}
+  </div>
+
+{% else %}
+  <div class="tarjeta destacada angosta">
+    <h2>Entregar locker {{ locker.numero }} <span class="pildora vigente">Libre</span></h2>
+    {% if tarifa %}
+      <p class="detalle-cobro">
+        {{ tarifa.cuota_hora|pesos }} la hora{% if tarifa.tope_diario %} · {{ tarifa.tope_diario|pesos }} todo el día{% endif %}.
+        Se cobra al recoger, por el tiempo usado.
+      </p>
+      <form method="post" action="{% url 'web:locker_rentar' locker.numero %}" class="pila">
+        {% csrf_token %}
+        <div>
+          <label for="{{ form_renta.referencia.id_for_label }}">{{ form_renta.referencia.label }}</label>
+          {{ form_renta.referencia }}
+          <p class="ayuda">{{ form_renta.referencia.help_text }}</p>
+        </div>
+        <button type="submit" class="boton alto">Entregar el locker {{ locker.numero }}</button>
+      </form>
+    {% else %}
+      <div class="aviso error">No hay precio de locker configurado: no se puede rentar.</div>
+    {% endif %}
+
+    {% if es_administrativo %}
+    <details class="detalle-plegado">
+      <summary>Sacar de servicio</summary>
+      <p class="ayuda">Para una chapa rota o una puerta que no cierra. No borra su historial.</p>
+      <form method="post" action="{% url 'web:locker_servicio' locker.numero %}">
+        {% csrf_token %}
+        <input type="hidden" name="activo" value="0">
+        <button type="submit" class="boton peligro">Sacar de servicio el locker {{ locker.numero }}</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

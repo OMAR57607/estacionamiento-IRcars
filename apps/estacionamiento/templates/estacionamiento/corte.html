@@ -96,6 +96,15 @@
           <td class="numero">{{ resumen.total_pensiones|pesos }}</td>
         </tr>
       {% endif %}
+      {% comment %} Los lockers, igual: su propio renglón y solo si hubo cobros, para
+         que un turno sin lockers se lea exactamente como antes. {% endcomment %}
+      {% if resumen.cobros_locker %}
+        <tr>
+          <td class="signo">+</td>
+          <th>Lockers cobrados ({{ resumen.cobros_locker }})</th>
+          <td class="numero">{{ resumen.total_lockers|pesos }}</td>
+        </tr>
+      {% endif %}
       <tr class="fila-total">
         <td class="signo">=</td>
         <th>Debería haber en caja
@@ -177,6 +186,10 @@
     <div class="indicador">
       <div class="rotulo">Pensiones cobradas</div>
       <div class="valor">{{ resumen.pagos_pension }}</div>
+    </div>
+    <div class="indicador">
+      <div class="rotulo">Lockers cobrados</div>
+      <div class="valor">{{ resumen.cobros_locker }}</div>
     </div>
   </div>
 
@@ -286,6 +299,32 @@
         <span class="celda-dato numero" data-rotulo="Días">{{ p.dias }}</span>
       </span>
       <span class="celda-valor">{{ p.monto|pesos }}</span>
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if cobros_locker %}
+<div class="tarjeta">
+  <h2>Lockers cobrados en el turno ({{ cobros_locker|length }})</h2>
+  <div class="lista-encabezado con-valor" style="--columnas:6rem 1fr 1fr 6rem 6.5rem">
+    <span>Locker</span>
+    <span>Rentado</span>
+    <span>Liberado</span>
+    <span class="numero">Tiempo</span>
+    <span class="numero">Importe</span>
+  </div>
+  <ul class="lista con-valor" style="--columnas:6rem 1fr 1fr 6rem 6.5rem">
+  {% for r in cobros_locker %}
+    <li class="lista-fila">
+      <span class="celda-principal">Nº {{ r.locker.numero }}</span>
+      <span class="celda-datos">
+        <span class="celda-dato" data-rotulo="Rentado">{{ r.entrada_en|date:"d/m H:i" }}</span>
+        <span class="celda-dato" data-rotulo="Liberado">{{ r.salida_en|date:"d/m H:i" }}</span>
+        <span class="celda-dato numero">{{ r.minutos|duracion }}</span>
+      </span>
+      <span class="celda-valor">{% if r.importe %}{{ r.importe|pesos }}{% else %}Sin costo{% endif %}</span>
     </li>
   {% endfor %}
   </ul>

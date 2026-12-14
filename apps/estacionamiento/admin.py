@@ -8,7 +8,17 @@ cancelación, que deja constancia del motivo y del operador.
 """
 from django.contrib import admin
 
-from .models import Cajon, Folio, PagoPension, Pension, PlanPension, Tarifa
+from .models import (
+    Cajon,
+    Folio,
+    Locker,
+    PagoPension,
+    Pension,
+    PlanPension,
+    RentaLocker,
+    Tarifa,
+    TarifaLocker,
+)
 
 
 @admin.register(Tarifa)
@@ -96,3 +106,25 @@ class PagoPensionAdmin(_SoloLectura):
     list_display = ("uuid", "pension", "dias", "monto", "estado", "turno", "creado_en")
     list_filter = ("estado",)
     search_fields = ("pension__placa", "uuid")
+
+
+# Lockers: también se operan desde la caja —renta, cobro con turno, cancelación
+# con contraseña, precio con histórico—, así que aquí solo se consultan.
+
+
+@admin.register(Locker)
+class LockerAdmin(_SoloLectura):
+    list_display = ("numero", "activo")
+    list_filter = ("activo",)
+
+
+@admin.register(TarifaLocker)
+class TarifaLockerAdmin(_SoloLectura):
+    list_display = ("nombre", "cuota_hora", "tope_diario", "activa", "vigente_desde")
+
+
+@admin.register(RentaLocker)
+class RentaLockerAdmin(_SoloLectura):
+    list_display = ("uuid", "locker", "estado", "entrada_en", "salida_en", "importe", "turno")
+    list_filter = ("estado",)
+    search_fields = ("uuid", "referencia")

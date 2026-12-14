@@ -139,6 +139,47 @@
   {% endif %}
 </div>
 
+{% comment %} Los lockers, igual que la pensión: es un precio exhibido al público y
+   se busca en el mismo lugar. La regla en palabras y los ejemplos salen del
+   mismo motor que cobra. {% endcomment %}
+<div class="rejilla-doble">
+  <div class="tarjeta">
+    <h2>Lockers</h2>
+    {% if tarifa_locker %}
+      <p class="importe-destacado">{{ tarifa_locker.cuota_hora|pesos }}</p>
+      <p class="detalle-cobro mt-neg">
+        por hora{% if tarifa_locker.tope_diario %} · {{ tarifa_locker.tope_diario|pesos }} todo el día{% endif %}<br>
+        <span class="ayuda">En uso desde el {{ tarifa_locker.vigente_desde|date:"d/m/Y H:i" }}</span>
+      </p>
+    {% else %}
+      <div class="aviso error">No hay precio de locker configurado: no se pueden rentar.</div>
+    {% endif %}
+    {% if es_administrativo %}
+      <a href="{% url 'web:locker_precio' %}" class="boton secundario mt">Cambiar precio de los lockers…</a>
+    {% endif %}
+  </div>
+  <div class="tarjeta">
+    <h2>Así se cobra · lockers</h2>
+    {% if reglas_locker %}
+      <ul class="reglas">
+        {% for regla in reglas_locker %}<li>{{ regla }}</li>{% endfor %}
+      </ul>
+      <table>
+        <tbody>
+        {% for ejemplo in ejemplos_locker %}
+          <tr>
+            <th class="th-llano">{{ ejemplo.etiqueta }}</th>
+            <td class="numero">{% if ejemplo.es_cortesia %}gratis{% else %}{{ ejemplo.importe|pesos }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="vacio">Los ejemplos aparecen en cuanto haya un precio configurado.</p>
+    {% endif %}
+  </div>
+</div>
+
 <div class="tarjeta">
   <h2>Cambios de precio</h2>
   <p class="ayuda mt-0">

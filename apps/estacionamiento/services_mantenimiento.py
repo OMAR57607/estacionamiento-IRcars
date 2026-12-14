@@ -38,7 +38,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .domain.exceptions import ErrorConfiguracion
-from .models import EstadoFolio, EstadoTurno, Folio, Tarifa, Turno
+from .models import EstadoFolio, EstadoTurno, Folio, RentaLocker, Tarifa, Turno
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +133,9 @@ def purgar_movimientos(
         # El orden lo imponen las claves foráneas `PROTECT`: los folios
         # referencian turnos y tarifas, así que se van primero.
         folios, _ = Folio.objects.all().delete()
+        # Las rentas de locker también referencian turnos. El inventario de
+        # lockers y su precio vigente se conservan, como el de la caja.
+        RentaLocker.objects.all().delete()
         turnos, _ = Turno.objects.all().delete()
 
         precios = 0

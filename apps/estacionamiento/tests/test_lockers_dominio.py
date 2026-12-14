@@ -1,0 +1,116 @@
+"""
+Motor de la renta de lockers: acomodo físico y precio.
+
+Lo que se fija: la numeración por renglones del mueble (7 × 4), que el precio
+pedido —$10 la hora, $25 todo el día— cobra lo que se exhibe, y que el
+corte suma los lockers en su propio renglón.
+"""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from apps.estacionamiento.domain import lockers as dominio
+from apps.estacionamiento.domain.corte import calcular_corte
+from apps.estacionamiento.domain.exceptions import ErrorConfiguracion
+
+PRECIO = dominio.parametros(cuota_hora=Decimal("10.00"), tope_diario=Decimal("25.00"))
+INICIO = datetime(2026, 12, 14, 9, 0, tzinfo=timezone.utc)
+
+
+class TestAcomodo:
+    def test_el_mueble_tiene_28_lockers_en_7_columnas(self):
+        assert dominio.TOTAL_LOCKERS == 28
+        assert dominio.COLUMNAS == 7
+
+    @pytest.mark.parametrize(
+        "numero, esperado",
+        [(1, (1, 1)), (7, (1, 7)), (8, (2, 1)), (10, (2, 3)), (14, (2, 7)), (22, (4, 1)), (28, (4, 7))],
+    )
+    def test_numeracion_por_renglones(self, numero, esperado):
+        """Como en la foto: 1 a 7 arriba y el 8 debajo del 1."""
+        assert dominio.posicion(numero) == esperado
+
+    def test_no_hay_locker_cero(self):
+        with pytest.raises(ErrorConfiguracion):
+            dominio.posicion(0)
+
+
+def _importe(minutos: int) -> Decimal:
+    return dominio.cotizar_renta(
+        entrada=INICIO, salida=INICIO + timedelta(minutes=minutos), parametros=PRECIO
+    ).importe
+
+
+class TestPrecio:
+    @pytest.mark.parametrize(
+        "minutos, importe",
+        [
+            (1, "10.00"),      # mínimo: una hora
+            (45, "10.00"),
+            (60, "10.00"),
+            (75, "12.50"),     # dentro de la tolerancia: tiempo real
+            (76, "20.00"),     # al rebasarla: la hora completa
+            (120, "20.00"),
+            (136, "25.00"),    # tres horas costarían $30: se cobra el día
+            (8 * 60, "25.00"),
+            (24 * 60, "25.00"),
+        ],
+    )
+    def test_diez_la_hora_veinticinco_todo_el_dia(self, minutos, importe):
+        assert _importe(minutos) == Decimal(importe)
+
+    def test_nunca_mas_del_dia_por_cada_24_horas(self):
+        assert _importe(3 * 24 * 60) == Decimal("75.00")
+
+    def test_los_segundos_no_se_cobran(self):
+        cobro = dominio.cotizar_renta(
+            entrada=INICIO,
+            salida=INICIO + timedelta(minutes=75, seconds=59),
+            parametros=PRECIO,
+        )
+        assert cobro.minutos == 75
+        assert cobro.importe == Decimal("12.50")
+
+    def test_el_desglose_dice_que_es_un_locker(self):
+        cobro = dominio.cotizar_renta(
+            entrada=INICIO, salida=INICIO + timedelta(hours=5), parametros=PRECIO
+        )
+        assert cobro.desglose()["regla"] == "locker"
+        assert cobro.desglose()["tope_diario_aplicado"] is True
+
+    def test_el_minimo_sigue_a_la_cuota(self):
+        """Con otro precio, el mínimo es una hora de ese precio, no $10."""
+        otro = dominio.parametros(cuota_hora=Decimal("12.00"), tope_diario=None)
+        assert otro.cobro_minimo == Decimal("12.00")
+
+    @pytest.mark.parametrize(
+        "hora, dia", [(Decimal("0"), Decimal("25")), (Decimal("10"), Decimal("5"))]
+    )
+    def test_precios_invalidos(self, hora, dia):
+        with pytest.raises(ErrorConfiguracion):
+            dominio.parametros(cuota_hora=hora, tope_diario=dia)
+
+
+class TestCorte:
+    def test_los_lockers_suman_a_lo_que_deberia_haber(self):
+        resumen = calcular_corte(
+            fondo_inicial=Decimal("500"),
+            importes_cobrados=[Decimal("30")],
+            importes_pension=[Decimal("180")],
+            importes_locker=[Decimal("10"), Decimal("25")],
+            efectivo_declarado=Decimal("745"),
+        )
+        assert resumen.total_lockers == Decimal("35.00")
+        assert resumen.cobros_locker == 2
+        assert resumen.efectivo_esperado == Decimal("745.00")
+        assert resumen.cuadra
+        # Los lockers no se mezclan con los boletos.
+        assert resumen.total_cobrado == Decimal("30.00")
+        assert resumen.a_dict()["total_lockers"] == "35.00"
+
+    def test_sin_lockers_el_corte_es_el_de_siempre(self):
+        resumen = calcular_corte(fondo_inicial=Decimal("100"), importes_cobrados=[])
+        assert resumen.total_lockers == Decimal("0.00")
+        assert resumen.cobros_locker == 0
+        assert resumen.efectivo_esperado == Decimal("100.00")

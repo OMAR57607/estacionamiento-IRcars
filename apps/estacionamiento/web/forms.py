@@ -915,3 +915,88 @@ class PrecioPensionForm(forms.Form):
             attrs={"step": "0.01", "class": "campo campo-grande", "inputmode": "decimal"}
         ),
     )
+
+
+# --- Lockers -----------------------------------------------------------------
+
+
+class RentaLockerForm(forms.Form):
+    """
+    Entrega de un locker. Solo se captura cómo reconocer al cliente.
+
+    El número viene en la dirección y el precio lo decide el servidor: no hay
+    nada más que el operador pueda —ni deba— elegir.
+    """
+
+    referencia = forms.CharField(
+        max_length=60,
+        required=False,
+        label="Nombre o placa del cliente",
+        help_text="Opcional. Para reconocerlo al recoger.",
+        widget=forms.TextInput(
+            attrs={"class": "campo", "autocomplete": "off", "placeholder": "Ej. Laura · ABC123"}
+        ),
+    )
+
+
+class CobroLockerForm(forms.Form):
+    """
+    Cobro de un locker. El importe no viaja: lo recalcula el servicio.
+    """
+
+    pago_recibido = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        required=False,
+        label="Pago recibido",
+        widget=forms.NumberInput(
+            attrs={
+                "step": "0.01",
+                "class": "campo campo-grande",
+                "placeholder": "0.00",
+                "inputmode": "decimal",
+                "data-cambio": "#cambio-estimado",
+            }
+        ),
+        help_text="Déjelo vacío si recibe el monto exacto.",
+    )
+
+
+class PrecioLockerForm(forms.Form):
+    """
+    Precio de los lockers: las dos cifras que se exhiben.
+
+    El mínimo y la tolerancia no se capturan: se derivan de la cuota en el
+    dominio, para que un cambio de precio no deje reglas de la cuota anterior.
+    """
+
+    cuota_hora = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        label="Precio por hora",
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "class": "campo campo-grande", "inputmode": "decimal"}
+        ),
+    )
+    tope_diario = forms.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+        label="Precio de todo el día",
+        help_text="Lo más que se cobra por cada 24 horas. Vacío = sin máximo.",
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "class": "campo campo-grande", "inputmode": "decimal"}
+        ),
+    )
+
+    def clean(self):
+        datos = super().clean()
+        hora, dia = datos.get("cuota_hora"), datos.get("tope_diario")
+        if hora is not None and dia is not None and dia < hora:
+            raise forms.ValidationError(
+                "El precio de todo el día no puede ser menor que el de una hora."
+            )
+        return datos

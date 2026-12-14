@@ -55,6 +55,11 @@ class ResumenCorte:
     # el comprobante debe decir de dónde salió cada peso.
     total_pensiones: Decimal = Decimal("0.00")
     pagos_pension: int = 0
+    # Rentas de locker cobradas en el turno. Mismo criterio que las pensiones:
+    # efectivo de la misma caja, en su propio renglón y con valor por omisión
+    # para que los resúmenes anteriores a los lockers sigan siendo válidos.
+    total_lockers: Decimal = Decimal("0.00")
+    cobros_locker: int = 0
 
     @property
     def cuadra(self) -> bool:
@@ -79,6 +84,8 @@ class ResumenCorte:
             "folios_cortesia": self.folios_cortesia,
             "total_pensiones": str(self.total_pensiones),
             "pagos_pension": self.pagos_pension,
+            "total_lockers": str(self.total_lockers),
+            "cobros_locker": self.cobros_locker,
             "efectivo_declarado": (
                 str(self.efectivo_declarado)
                 if self.efectivo_declarado is not None
@@ -97,6 +104,7 @@ def calcular_corte(
     importes_cobrados: Sequence[Decimal],
     efectivo_declarado: Decimal | None = None,
     importes_pension: Sequence[Decimal] = (),
+    importes_locker: Sequence[Decimal] = (),
 ) -> ResumenCorte:
     """
     Calcula el corte a partir del fondo inicial y los importes del turno.
@@ -106,8 +114,8 @@ def calcular_corte(
     pero sí son operación, y su volumen es un indicador de control —un turno
     con muchas cortesías merece revisión—.
 
-    El efectivo esperado es fondo inicial más lo cobrado en boletos más lo
-    cobrado en pensiones: las dos cosas son efectivo que entró a la misma
+    El efectivo esperado es fondo inicial más lo cobrado en boletos, en
+    pensiones y en lockers: las tres cosas son efectivo que entró a la misma
     caja. Si el operador aún no declara su conteo, la diferencia queda
     indeterminada (`None`), no cero.
     """
@@ -119,7 +127,13 @@ def calcular_corte(
     total_cobrado = sum(con_cobro, Decimal("0.00"))
     pensiones = [Decimal(importe) for importe in importes_pension]
     total_pensiones = sum(pensiones, Decimal("0.00"))
-    efectivo_esperado = Decimal(fondo_inicial) + total_cobrado + total_pensiones
+    # Como con los boletos, «cobrados» son los que movieron efectivo: una
+    # renta devuelta dentro del primer minuto vale $0 y no es un cobro.
+    lockers = [Decimal(importe) for importe in importes_locker if Decimal(importe) > 0]
+    total_lockers = sum(lockers, Decimal("0.00"))
+    efectivo_esperado = (
+        Decimal(fondo_inicial) + total_cobrado + total_pensiones + total_lockers
+    )
 
     diferencia = None
     if efectivo_declarado is not None:
@@ -133,6 +147,8 @@ def calcular_corte(
         folios_cortesia=cortesias,
         total_pensiones=_redondear(total_pensiones),
         pagos_pension=len(pensiones),
+        total_lockers=_redondear(total_lockers),
+        cobros_locker=len(lockers),
         efectivo_declarado=(
             _redondear(Decimal(efectivo_declarado))
             if efectivo_declarado is not None

@@ -178,6 +178,19 @@ class Turno(models.Model):
     pagos_pension = models.PositiveIntegerField(
         "pagos de pensión", null=True, blank=True
     )
+    # Rentas de locker cobradas en el turno, con el mismo criterio que las
+    # pensiones: fotografía del cierre, en su propio renglón y `NULL` en los
+    # turnos cerrados antes de que existieran los lockers.
+    total_lockers = models.DecimalField(
+        "total de lockers cobrados",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    cobros_locker = models.PositiveIntegerField(
+        "cobros de locker", null=True, blank=True
+    )
 
     # --- Corrección del corte (ver AjusteCorte) ----------------------------
     #
@@ -1046,3 +1059,249 @@ class PagoPension(models.Model):
 
     def __str__(self) -> str:
         return f"Pago {self.uuid} · {self.pension.placa} · ${self.monto}"
+
+
+# --- Lockers -----------------------------------------------------------------
+#
+# Renta de casilleros por tiempo: $10 la hora, $25 todo el día. Mismo criterio
+# que los boletos y las pensiones: el precio vive en la base con histórico, la
+# renta copia los parámetros con que se cobró, el cobro entra al corte del
+# turno y nada se borra. Las reglas de cálculo viven en `domain/lockers.py`
+# —que delega en el motor de tarifas— y los casos de uso en
+# `services_lockers.py`.
+
+
+class TarifaLocker(models.Model):
+    """
+    Precio de la renta de lockers.
+
+    Solo se capturan las dos cifras que se exhiben —por hora y todo el día—;
+    el mínimo y la tolerancia se derivan de ellas en el dominio
+    (`domain.lockers.parametros`). Se conserva el histórico completo, igual
+    que con las tarifas: un precio no se edita, se crea otro.
+    """
+
+    nombre = models.CharField("nombre", max_length=100)
+    cuota_hora = models.DecimalField(
+        "precio por hora",
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    tope_diario = models.DecimalField(
+        "precio de todo el día",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Lo más que se cobra por cada día (24 horas) iniciado.",
+    )
+    activa = models.BooleanField("activa", default=True)
+    vigente_desde = models.DateTimeField("vigente desde", default=timezone.now)
+    creada_en = models.DateTimeField("creada en", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "precio de locker"
+        verbose_name_plural = "precios de locker"
+        ordering = ["-vigente_desde"]
+        constraints = [
+            # Dos precios activos dejarían el cobro a merced del orden de una
+            # consulta.
+            models.UniqueConstraint(
+                fields=["activa"],
+                condition=models.Q(activa=True),
+                name="uq_tarifa_locker_una_activa",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cuota_hora__gt=Decimal("0.00")),
+                name="ck_tarifa_locker_cuota_positiva",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.nombre} (${self.cuota_hora}/h)"
+
+    def a_parametros(self) -> ParametrosTarifa:
+        """Única frontera entre este registro y el motor de cobro."""
+        from .domain.lockers import parametros
+
+        return parametros(cuota_hora=self.cuota_hora, tope_diario=self.tope_diario)
+
+
+class Locker(models.Model):
+    """
+    Un casillero físico, identificado por el número rotulado en su puerta.
+
+    El inventario lo crea la migración con los 28 del mueble. `activo` permite
+    sacar uno de servicio —una chapa rota, una puerta que no cierra— sin
+    perder su historial.
+    """
+
+    numero = models.PositiveSmallIntegerField("número", unique=True)
+    activo = models.BooleanField(
+        "en servicio",
+        default=True,
+        help_text="Desactívelo si la puerta o la chapa no funcionan.",
+    )
+
+    class Meta:
+        verbose_name = "locker"
+        verbose_name_plural = "lockers"
+        ordering = ["numero"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(numero__gte=1), name="ck_locker_numero_positivo"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Locker {self.numero}"
+
+
+class EstadoRenta(models.TextChoices):
+    ABIERTA = "ABIERTA", "En uso"
+    CERRADA = "CERRADA", "Cobrada"
+    CANCELADA = "CANCELADA", "Cancelada"
+
+
+class RentaLocker(models.Model):
+    """
+    Una ocupación de locker: desde que se entrega la llave hasta que se cobra.
+
+    Se cobra al recoger, por el tiempo real, igual que un boleto. Apunta al
+    precio vigente al rentar —es el que se le exhibió al cliente— y al cobrar
+    copia sus parámetros, para que el importe se explique solo aunque el
+    precio cambie después.
+
+    `referencia` es lo que el operador anota para reconocer al cliente al
+    recoger (un nombre, una placa). Es opcional y no sale de la caja.
+    """
+
+    uuid = models.UUIDField(
+        "renta", default=uuid.uuid4, editable=False, unique=True, db_index=True
+    )
+    locker = models.ForeignKey(
+        Locker, on_delete=models.PROTECT, related_name="rentas", verbose_name="locker"
+    )
+    tarifa = models.ForeignKey(
+        TarifaLocker,
+        on_delete=models.PROTECT,
+        related_name="rentas",
+        verbose_name="precio",
+    )
+    referencia = models.CharField(
+        "referencia del cliente",
+        max_length=60,
+        blank=True,
+        help_text="Nombre o placa para reconocer al cliente al recoger.",
+    )
+    estado = models.CharField(
+        "estado", max_length=10, choices=EstadoRenta.choices, default=EstadoRenta.ABIERTA
+    )
+
+    entrada_en = models.DateTimeField("rentado en", default=timezone.now)
+    salida_en = models.DateTimeField("liberado en", null=True, blank=True)
+    minutos = models.PositiveIntegerField("minutos de uso", null=True, blank=True)
+    importe = models.DecimalField(
+        "importe cobrado", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    pago_recibido = models.DecimalField(
+        "pago recibido", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    cambio = models.DecimalField(
+        "cambio entregado", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+
+    # --- Copia del precio en el momento del cobro (auditabilidad) ----------
+    tarifa_cuota_hora = models.DecimalField(
+        "precio por hora aplicado", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+    tarifa_tope_diario = models.DecimalField(
+        "precio de todo el día aplicado",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    desglose = models.JSONField("desglose del cálculo", null=True, blank=True)
+
+    turno = models.ForeignKey(
+        Turno,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="rentas_locker",
+        verbose_name="turno de cobro",
+    )
+    operador_entrada = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="rentas_locker_entregadas",
+        verbose_name="rentó",
+    )
+    operador_salida = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="rentas_locker_cobradas",
+        verbose_name="cobró",
+    )
+    cancelado_en = models.DateTimeField("cancelada en", null=True, blank=True)
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="rentas_locker_canceladas",
+        verbose_name="canceló",
+    )
+    motivo_cancelacion = models.TextField("motivo de la cancelación", blank=True)
+
+    class Meta:
+        verbose_name = "renta de locker"
+        verbose_name_plural = "rentas de locker"
+        ordering = ["-entrada_en"]
+        constraints = [
+            # Doble ocupación imposible a nivel de base de datos: si dos cajas
+            # rentan el mismo locker en el mismo instante, la base rechaza la
+            # segunda.
+            models.UniqueConstraint(
+                fields=["locker"],
+                condition=models.Q(estado=EstadoRenta.ABIERTA),
+                name="uq_locker_una_renta_abierta",
+            ),
+            # Una renta cobrada tiene siempre salida, importe y turno: un
+            # cobro sin turno quedaría fuera de todo corte.
+            models.CheckConstraint(
+                condition=~models.Q(estado=EstadoRenta.CERRADA)
+                | models.Q(
+                    salida_en__isnull=False,
+                    importe__isnull=False,
+                    turno__isnull=False,
+                ),
+                name="ck_renta_locker_cobrada_completa",
+            ),
+            # Una cancelación sin fecha o sin motivo es indistinguible de un
+            # cobro que desapareció.
+            models.CheckConstraint(
+                condition=~models.Q(estado=EstadoRenta.CANCELADA)
+                | (models.Q(cancelado_en__isnull=False) & ~models.Q(motivo_cancelacion="")),
+                name="ck_renta_locker_cancelacion_documentada",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["turno", "estado"], name="idx_renta_locker_turno"),
+            models.Index(fields=["estado", "salida_en"], name="idx_renta_locker_salida"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Renta {self.uuid} · locker {self.locker.numero}"
+
+    @property
+    def codigo(self) -> str:
+        """Código corto que se le dicta o enseña al cliente."""
+        return str(self.uuid)[:8].upper()

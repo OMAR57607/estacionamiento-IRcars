@@ -243,6 +243,19 @@
 </div>
 {% endif %}
 
+{# ---------------------------------------------------------- Lockers #}
+{% comment %} Acceso directo a los lockers. En el teléfono viven dentro de «Más»
+   —la barra inferior se queda en cuatro destinos—, y el cliente que pide un
+   locker suele llegar a la caja: el atajo evita dos toques y dice de una vez
+   si queda alguno libre. {% endcomment %}
+{% if lockers and lockers.total %}
+<a class="tarjeta acceso-lockers" href="{% url 'web:lockers' %}">
+  <span class="principal">Lockers</span>
+  <span class="secundario">{{ lockers.en_uso }} en uso · {{ lockers.libres }} libre{{ lockers.libres|pluralize }}</span>
+  <span class="flecha" aria-hidden="true">›</span>
+</a>
+{% endif %}
+
 {# ------------------------------------------------- Vehículos dentro #}
 <div class="tarjeta">
   <div class="filtro">

@@ -1,0 +1,66 @@
+{% extends "estacionamiento/base.html" %}
+{% load moneda static %}
+
+{% block titulo %}Locker {{ renta.locker.numero }} · comprobante{% endblock %}
+
+{% comment %}
+  Comprobante imprimible de la renta. Al entregar: número, código y hora,
+  para que el cliente sepa cuándo empezó a correr el tiempo. Al cobrar: el
+  tiempo, el precio aplicado, el importe y el cambio, que es lo que puede
+  pedir ante una aclaración.
+{% endcomment %}
+
+{% block contenido %}
+<div class="tarjeta angosta centrada">
+  <div class="fila-flex">
+    <img src="{% static 'estacionamiento/icono-192.png' %}" alt="" width="48" height="48">
+    <div>
+      <strong>{{ nombre_comercial }}</strong><br>
+      <span class="ayuda">Locker · {{ renta.codigo }}</span>
+    </div>
+  </div>
+
+  {% if renta.estado == 'CANCELADA' %}
+    <div class="aviso error mt">
+      <strong>Renta cancelada</strong> el {{ renta.cancelado_en|date:"d/m/Y H:i" }}: {{ renta.motivo_cancelacion }}
+    </div>
+  {% endif %}
+
+  <p class="cifra">Nº {{ renta.locker.numero }}</p>
+  <dl class="pares">
+    {% if renta.referencia %}<div><dt>Cliente</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
+    <div><dt>Rentado</dt><dd>{{ renta.entrada_en|date:"d/m/Y H:i" }}</dd></div>
+    {% if renta.estado == 'CERRADA' %}
+      <div><dt>Liberado</dt><dd>{{ renta.salida_en|date:"d/m/Y H:i" }}</dd></div>
+      <div><dt>Tiempo</dt><dd>{{ renta.minutos|duracion }}</dd></div>
+      <div><dt>Precio</dt><dd>{{ renta.tarifa_cuota_hora|pesos }} la hora{% if renta.tarifa_tope_diario %} · {{ renta.tarifa_tope_diario|pesos }} todo el día{% endif %}</dd></div>
+      <div><dt>Importe</dt><dd><strong>{{ renta.importe|pesos }}</strong></dd></div>
+      {% if renta.pago_recibido is not None %}
+        <div><dt>Recibido</dt><dd>{{ renta.pago_recibido|pesos }}</dd></div>
+        <div><dt>Cambio</dt><dd>{{ renta.cambio|pesos }}</dd></div>
+      {% endif %}
+      <div><dt>Cobró</dt><dd>{{ renta.operador_salida }}</dd></div>
+    {% else %}
+      <div><dt>Precio</dt><dd>{{ renta.tarifa.cuota_hora|pesos }} la hora{% if renta.tarifa.tope_diario %} · {{ renta.tarifa.tope_diario|pesos }} todo el día{% endif %}</dd></div>
+      {% if cobro %}<div><dt>Lleva</dt><dd>{{ cobro.minutos|duracion }} · {{ cobro.importe|pesos }} hasta ahora</dd></div>{% endif %}
+      <div><dt>Entregó</dt><dd>{{ renta.operador_entrada|default:"—" }}</dd></div>
+    {% endif %}
+  </dl>
+
+  {% if renta.estado == 'CERRADA' and renta.cambio %}
+    <p class="cifra">Cambio {{ renta.cambio|pesos }}</p>
+  {% endif %}
+
+  <p class="ayuda mt">
+    Se cobra al recoger, por el tiempo usado: mínimo una hora y nunca más del
+    precio de todo el día por cada 24 horas.
+  </p>
+
+  <div class="acciones-fila no-imprimir mt">
+    {% if renta.estado == 'ABIERTA' %}
+      <a class="boton angosto" href="{% url 'web:locker' renta.locker.numero %}">Cobrar este locker</a>
+    {% endif %}
+    <a class="boton fantasma angosto" href="{% url 'web:lockers' %}">Todos los lockers</a>
+  </div>
+</div>
+{% endblock %}

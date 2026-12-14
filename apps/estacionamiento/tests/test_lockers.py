@@ -1,0 +1,293 @@
+"""
+Renta de lockers: casos de uso, corte de caja y pantallas.
+
+Lo que se fija:
+
+* El inventario y el precio llegan con la migración: 28 lockers y $10/$25.
+* Un locker no se renta dos veces ni fuera de servicio.
+* El cobro exige turno, usa el precio con que se rentó y entra al corte en
+  su propio renglón.
+* Cancelar solo una renta sin cobrar, y solo el perfil administrativo con su
+  contraseña: es el movimiento con que se taparía un cobro embolsado.
+* La rejilla se dibuja con los 28 números y las siete columnas del mueble.
+"""
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.estacionamiento import services_caja, services_lockers as sl
+from apps.estacionamiento.domain.exceptions import (
+    ErrorConfiguracion,
+    LockerNoDisponible,
+    PagoInsuficiente,
+    RentaYaCerrada,
+    SinTurnoAbierto,
+)
+from apps.estacionamiento.models import (
+    EstadoRenta,
+    Locker,
+    RentaLocker,
+    TarifaLocker,
+)
+
+pytestmark = pytest.mark.django_db
+
+CLAVE = "clave-de-prueba-1234"
+
+
+@pytest.fixture
+def cajero():
+    return get_user_model().objects.create_user(username="cajero", password=CLAVE)
+
+
+@pytest.fixture
+def duena():
+    return get_user_model().objects.create_user(username="duena", password=CLAVE, is_staff=True)
+
+
+@pytest.fixture
+def turno(cajero):
+    return services_caja.abrir_turno(operador=cajero, fondo_inicial=Decimal("100"))
+
+
+def _rentar_hace(minutos: int, numero: int = 1, operador=None) -> RentaLocker:
+    return sl.rentar(
+        numero=numero,
+        operador=operador,
+        momento=timezone.now() - timedelta(minutes=minutos),
+    )
+
+
+class TestInventarioInicial:
+    def test_la_migracion_deja_28_lockers_numerados(self):
+        assert list(Locker.objects.values_list("numero", flat=True)) == list(range(1, 29))
+
+    def test_la_migracion_deja_el_precio_pedido(self):
+        tarifa = TarifaLocker.objects.get(activa=True)
+        assert tarifa.cuota_hora == Decimal("10.00")
+        assert tarifa.tope_diario == Decimal("25.00")
+
+
+class TestRenta:
+    def test_rentar_ocupa_el_locker(self, cajero):
+        renta = sl.rentar(numero=5, referencia="  Laura  ", operador=cajero)
+        assert renta.estado == EstadoRenta.ABIERTA
+        assert renta.referencia == "Laura"
+        assert sl.conteos(sl.tablero())["ocupado"] == 1
+
+    def test_no_se_renta_dos_veces(self, cajero):
+        sl.rentar(numero=5, operador=cajero)
+        with pytest.raises(LockerNoDisponible):
+            sl.rentar(numero=5, operador=cajero)
+
+    def test_no_se_renta_uno_fuera_de_servicio(self, cajero, duena):
+        sl.cambiar_servicio(numero=3, activo=False, operador=duena)
+        with pytest.raises(LockerNoDisponible):
+            sl.rentar(numero=3, operador=cajero)
+
+    def test_no_se_saca_de_servicio_uno_ocupado(self, cajero, duena):
+        sl.rentar(numero=3, operador=cajero)
+        with pytest.raises(LockerNoDisponible):
+            sl.cambiar_servicio(numero=3, activo=False, operador=duena)
+
+    def test_rentar_no_exige_turno(self, cajero):
+        """No mueve efectivo hasta que se cobra."""
+        assert sl.rentar(numero=1, operador=cajero).turno is None
+
+
+class TestCobro:
+    def test_exige_turno_abierto(self, cajero):
+        renta = _rentar_hace(30, operador=cajero)
+        with pytest.raises(SinTurnoAbierto):
+            sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+
+    def test_cobra_por_tiempo_y_libera(self, cajero, turno):
+        renta = _rentar_hace(76, operador=cajero)
+        renta = sl.cobrar(uuid=renta.uuid, pago_recibido=Decimal("50"), operador=cajero)
+        assert renta.estado == EstadoRenta.CERRADA
+        assert renta.importe == Decimal("20.00")
+        assert renta.cambio == Decimal("30.00")
+        assert renta.turno == turno
+        assert renta.tarifa_cuota_hora == Decimal("10.00")
+        assert renta.tarifa_tope_diario == Decimal("25.00")
+        # El locker queda libre para otro cliente.
+        assert sl.rentar(numero=1, operador=cajero).estado == EstadoRenta.ABIERTA
+
+    def test_todo_el_dia_cuesta_25(self, cajero, turno):
+        renta = _rentar_hace(9 * 60, operador=cajero)
+        renta = sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+        assert renta.importe == Decimal("25.00")
+
+    def test_devuelto_en_el_primer_minuto_no_cuesta_ni_cuenta(self, cajero, turno):
+        renta = sl.rentar(numero=6, operador=cajero)
+        renta = sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+        assert renta.importe == Decimal("0.00")
+        assert services_caja.resumen_operativo(turno)["cobros_locker"] == 0
+        assert services_caja.calcular_resumen(turno).cobros_locker == 0
+
+    def test_pago_insuficiente(self, cajero, turno):
+        renta = _rentar_hace(30, operador=cajero)
+        with pytest.raises(PagoInsuficiente):
+            sl.cobrar(uuid=renta.uuid, pago_recibido=Decimal("5"), operador=cajero)
+
+    def test_no_se_cobra_dos_veces(self, cajero, turno):
+        renta = _rentar_hace(30, operador=cajero)
+        sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+        with pytest.raises(RentaYaCerrada):
+            sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+
+    def test_se_cobra_con_el_precio_con_que_se_rento(self, cajero, duena, turno):
+        renta = _rentar_hace(30, operador=cajero)
+        sl.cambiar_precio(cuota_hora=Decimal("15"), tope_diario=Decimal("40"), operador=duena)
+        renta = sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+        assert renta.importe == Decimal("10.00")
+
+
+class TestCorte:
+    def test_el_cobro_entra_al_corte_en_su_renglon(self, cajero, turno):
+        sl.cobrar(uuid=_rentar_hace(30, 1, cajero).uuid, pago_recibido=None, operador=cajero)
+        sl.cobrar(uuid=_rentar_hace(600, 2, cajero).uuid, pago_recibido=None, operador=cajero)
+        # Una renta abierta no suma nada.
+        _rentar_hace(30, 3, cajero)
+
+        turno_cerrado, resumen = services_caja.cerrar_turno(
+            turno_id=turno.pk, efectivo_declarado=Decimal("135")
+        )
+        assert resumen.total_lockers == Decimal("35.00")
+        assert resumen.cobros_locker == 2
+        assert resumen.efectivo_esperado == Decimal("135.00")
+        assert resumen.cuadra
+        # Fotografía del cierre: el comprobante no se recalcula.
+        turno_cerrado.refresh_from_db()
+        assert turno_cerrado.total_lockers == Decimal("35.00")
+        assert services_caja.calcular_resumen(turno_cerrado).total_lockers == Decimal("35.00")
+
+    def test_el_avance_dice_cuantos_y_no_cuanto(self, cajero, turno):
+        sl.cobrar(uuid=_rentar_hace(30, operador=cajero).uuid, pago_recibido=None, operador=cajero)
+        avance = services_caja.resumen_operativo(turno)
+        assert avance["cobros_locker"] == 1
+
+    def test_el_reporte_suma_los_lockers_al_ingreso(self, cajero, turno):
+        sl.cobrar(uuid=_rentar_hace(30, operador=cajero).uuid, pago_recibido=None, operador=cajero)
+        ahora = timezone.now()
+        datos = services_caja.reporte_por_rango(ahora - timedelta(days=1), ahora + timedelta(minutes=1))
+        assert datos["lockers_cobrados"] == Decimal("10.00")
+        assert datos["cobros_locker"] == 1
+        assert datos["ingreso_total"] == Decimal("10.00")
+
+
+class TestCancelacion:
+    def test_cancela_una_renta_sin_cobrar(self, cajero, duena):
+        renta = sl.rentar(numero=4, operador=cajero)
+        renta = sl.cancelar(uuid=renta.uuid, motivo="Se registró por error", operador=duena)
+        assert renta.estado == EstadoRenta.CANCELADA
+        assert sl.rentar(numero=4, operador=cajero).estado == EstadoRenta.ABIERTA
+
+    def test_exige_motivo(self, cajero, duena):
+        renta = sl.rentar(numero=4, operador=cajero)
+        with pytest.raises(ErrorConfiguracion):
+            sl.cancelar(uuid=renta.uuid, motivo="  ", operador=duena)
+
+    def test_una_cobrada_no_se_cancela(self, cajero, duena, turno):
+        renta = _rentar_hace(30, operador=cajero)
+        sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=cajero)
+        with pytest.raises(RentaYaCerrada):
+            sl.cancelar(uuid=renta.uuid, motivo="Intento de borrar", operador=duena)
+
+
+class TestPantallas:
+    def test_exigen_sesion(self, client):
+        respuesta = client.get(reverse("web:lockers"))
+        assert respuesta.status_code == 302
+
+    def test_el_tablero_dibuja_los_28_numeros(self, client, cajero):
+        client.force_login(cajero)
+        sl.rentar(numero=10, operador=cajero)
+        respuesta = client.get(reverse("web:lockers"))
+        html = respuesta.content.decode()
+        assert respuesta.status_code == 200
+        assert "--columnas-lockers: 7" in html
+        for numero in range(1, 29):
+            assert reverse("web:locker", args=[numero]) in html
+        assert 'class="puerta-locker ocupado"' in html
+
+    def test_recorrido_completo_de_renta_a_cobro(self, client, cajero, turno):
+        client.force_login(cajero)
+        respuesta = client.post(
+            reverse("web:locker_rentar", args=[7]), {"referencia": "Pedro"}
+        )
+        renta = RentaLocker.objects.get(locker__numero=7, estado=EstadoRenta.ABIERTA)
+        assert respuesta["Location"] == reverse("web:locker_renta", args=[renta.uuid])
+        # Media hora después.
+        renta.entrada_en -= timedelta(minutes=30)
+        renta.save(update_fields=["entrada_en"])
+
+        detalle = client.get(reverse("web:locker", args=[7])).content.decode()
+        assert "Cobrar y liberar el locker 7" in detalle
+        assert "$10.00" in detalle
+
+        respuesta = client.post(
+            reverse("web:locker_cobrar", args=[renta.uuid]), {"pago_recibido": "20"}
+        )
+        renta.refresh_from_db()
+        assert renta.estado == EstadoRenta.CERRADA
+        assert renta.cambio == Decimal("10.00")
+        comprobante = client.get(respuesta["Location"]).content.decode()
+        assert "Cambio $10.00" in comprobante
+
+    def test_el_cajero_no_cancela(self, client, cajero):
+        client.force_login(cajero)
+        renta = sl.rentar(numero=2, operador=cajero)
+        client.post(
+            reverse("web:locker_cancelar", args=[renta.uuid]),
+            {"motivo": "Lo quiero cancelar", "clave": CLAVE},
+        )
+        renta.refresh_from_db()
+        assert renta.estado == EstadoRenta.ABIERTA
+
+    def test_la_duena_cancela_con_su_clave(self, client, cajero, duena):
+        renta = sl.rentar(numero=2, operador=cajero)
+        client.force_login(duena)
+        client.post(
+            reverse("web:locker_cancelar", args=[renta.uuid]),
+            {"motivo": "Registrado por error", "clave": "equivocada"},
+        )
+        renta.refresh_from_db()
+        assert renta.estado == EstadoRenta.ABIERTA
+        client.post(
+            reverse("web:locker_cancelar", args=[renta.uuid]),
+            {"motivo": "Registrado por error", "clave": CLAVE},
+        )
+        renta.refresh_from_db()
+        assert renta.estado == EstadoRenta.CANCELADA
+
+    def test_solo_la_duena_cambia_el_precio(self, client, cajero, duena):
+        client.force_login(cajero)
+        assert client.get(reverse("web:locker_precio")).status_code == 302
+        client.force_login(duena)
+        client.post(
+            reverse("web:locker_precio"),
+            {"cuota_hora": "12", "tope_diario": "30", "clave": CLAVE},
+        )
+        tarifa = TarifaLocker.objects.get(activa=True)
+        assert (tarifa.cuota_hora, tarifa.tope_diario) == (Decimal("12.00"), Decimal("30.00"))
+        # El anterior queda en el histórico.
+        assert TarifaLocker.objects.filter(activa=False).exists()
+
+    def test_la_caja_y_precio_muestran_los_lockers(self, client, cajero):
+        client.force_login(cajero)
+        caja = client.get(reverse("web:caja")).content.decode()
+        assert reverse("web:lockers") in caja
+        precio = client.get(reverse("web:tarifa")).content.decode()
+        assert "Así se cobra · lockers" in precio
+
+    def test_el_corte_muestra_el_renglon_de_lockers(self, client, cajero, duena, turno):
+        sl.cobrar(uuid=_rentar_hace(30, operador=cajero).uuid, pago_recibido=None, operador=cajero)
+        services_caja.cerrar_turno(turno_id=turno.pk, efectivo_declarado=Decimal("110"))
+        client.force_login(duena)
+        html = client.get(reverse("web:corte", args=[turno.pk])).content.decode()
+        assert "Lockers cobrados (1)" in html

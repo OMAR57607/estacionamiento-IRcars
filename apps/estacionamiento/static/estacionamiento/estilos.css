@@ -1524,3 +1524,72 @@ body.acceso .contenido { max-width: none; padding: 0; }
   display: block;
   margin: 0 auto 0.75rem;
 }
+
+/* --------------------------------------------------------------- Lockers */
+
+/* El mueble: las mismas siete columnas que en la pared, también en el
+   teléfono. Si la rejilla se reacomodara al ancho, el 8 dejaría de estar
+   debajo del 1 y el operador buscaría el número en lugar de reconocer la
+   puerta. */
+.mueble-lockers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--columnas-lockers, 7), minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.puerta-locker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 72px;
+  padding: 0.35rem 0.15rem;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  color: var(--tinta);
+  text-decoration: none;
+  text-align: center;
+  transition: background var(--transicion), border-color var(--transicion);
+}
+.puerta-locker:focus-visible { outline: none; box-shadow: var(--halo-foco); }
+@media (hover: hover) {
+  .puerta-locker:hover { border-color: var(--acento); }
+}
+.numero-locker { font-size: 1.35rem; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1; }
+.estado-locker { font-size: 0.68rem; line-height: 1.15; color: var(--tinta-suave); }
+.puerta-locker.libre { background: var(--exito-fondo); border-color: var(--exito); }
+.puerta-locker.libre .estado-locker { color: var(--exito); }
+.puerta-locker.ocupado { background: var(--alerta-fondo); border-color: var(--alerta); }
+.puerta-locker.ocupado .estado-locker { color: var(--alerta); font-weight: 600; }
+.puerta-locker.fuera { background: var(--superficie-alt); border-style: dashed; color: var(--tinta-suave); }
+
+@media (max-width: 420px) {
+  .mueble-lockers { gap: 0.25rem; }
+  .puerta-locker { min-height: 60px; }
+  .numero-locker { font-size: 1.1rem; }
+  .estado-locker { font-size: 0.6rem; }
+}
+
+/* Acceso directo desde la caja. */
+.acceso-lockers {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  padding: 0.8rem 1.1rem;
+  color: var(--tinta);
+  text-decoration: none;
+}
+.acceso-lockers .principal { font-weight: 700; }
+.acceso-lockers .secundario { color: var(--tinta-suave); font-size: 0.9rem; font-variant-numeric: tabular-nums; margin-right: auto; }
+.acceso-lockers .flecha { font-size: 1.4rem; color: var(--tinta-suave); }
+@media (hover: hover) {
+  .acceso-lockers:hover { border-color: var(--acento); }
+}
+
+@media print {
+  .mueble-lockers, .acceso-lockers { display: none; }
+}

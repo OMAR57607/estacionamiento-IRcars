@@ -38,10 +38,12 @@ from .models import (
     AjusteCorte,
     EstadoFolio,
     EstadoPagoPension,
+    EstadoRenta,
     EstadoTurno,
     Folio,
     MotivoAjuste,
     PagoPension,
+    RentaLocker,
     Turno,
 )
 
@@ -118,6 +120,20 @@ def _importes_pension_del_turno(turno: Turno) -> list[Decimal]:
     )
 
 
+def _importes_locker_del_turno(turno: Turno) -> list[Decimal]:
+    """
+    Importes de las rentas de locker cobradas en el turno.
+
+    Una renta cancelada no suma: solo se cancela sin cobrar, de modo que
+    nunca movió efectivo.
+    """
+    return list(
+        RentaLocker.objects.filter(turno=turno, estado=EstadoRenta.CERRADA)
+        .order_by("salida_en")
+        .values_list("importe", flat=True)
+    )
+
+
 def resumen_operativo(turno: Turno) -> dict:
     """
     Avance del turno **sin revelar importes**.
@@ -157,6 +173,10 @@ def resumen_operativo(turno: Turno) -> dict:
         # el cierre ciego igual que revelar el de los boletos.
         "pagos_pension": PagoPension.objects.filter(
             turno=turno, estado=EstadoPagoPension.VIGENTE
+        ).count(),
+        # Igual con los lockers: cuántos, nunca cuánto.
+        "cobros_locker": RentaLocker.objects.filter(
+            turno=turno, estado=EstadoRenta.CERRADA, importe__gt=Decimal("0.00")
         ).count(),
         "folios_abiertos_en_patio": Folio.objects.filter(
             estado=EstadoFolio.ABIERTO
@@ -207,6 +227,8 @@ def calcular_resumen(turno: Turno, efectivo_declarado: Decimal | None = None) ->
             diferencia=turno.diferencia,
             total_pensiones=turno.total_pensiones or Decimal("0.00"),
             pagos_pension=turno.pagos_pension or 0,
+            total_lockers=turno.total_lockers or Decimal("0.00"),
+            cobros_locker=turno.cobros_locker or 0,
         )
 
     return calcular_corte(
@@ -214,6 +236,7 @@ def calcular_resumen(turno: Turno, efectivo_declarado: Decimal | None = None) ->
         importes_cobrados=_importes_del_turno(turno),
         efectivo_declarado=efectivo_declarado,
         importes_pension=_importes_pension_del_turno(turno),
+        importes_locker=_importes_locker_del_turno(turno),
     )
 
 
@@ -285,6 +308,7 @@ def cerrar_turno(
         importes_cobrados=_importes_del_turno(turno),
         efectivo_declarado=efectivo_declarado,
         importes_pension=_importes_pension_del_turno(turno),
+        importes_locker=_importes_locker_del_turno(turno),
     )
 
     turno.estado = EstadoTurno.CERRADO
@@ -297,6 +321,8 @@ def cerrar_turno(
     turno.folios_cortesia = resumen.folios_cortesia
     turno.total_pensiones = resumen.total_pensiones
     turno.pagos_pension = resumen.pagos_pension
+    turno.total_lockers = resumen.total_lockers
+    turno.cobros_locker = resumen.cobros_locker
     turno.resumen = resumen.a_dict()
     if cerrado_por is not None:
         turno.cerrado_por = cerrado_por
@@ -695,6 +721,12 @@ def reporte_por_rango(desde: datetime, hasta: datetime) -> dict:
     pagos = PagoPension.objects.filter(
         estado=EstadoPagoPension.VIGENTE, creado_en__gte=desde, creado_en__lte=hasta
     ).aggregate(total=Sum("monto"), pagos=Count("id"), dias=Sum("dias"))
+    lockers = RentaLocker.objects.filter(
+        estado=EstadoRenta.CERRADA,
+        importe__gt=Decimal("0.00"),
+        salida_en__gte=desde,
+        salida_en__lte=hasta,
+    ).aggregate(total=Sum("importe"), cobros=Count("id"))
     total = agregados["total"] or Decimal("0.00")
     minutos = agregados["minutos"] or 0
 
@@ -725,7 +757,14 @@ def reporte_por_rango(desde: datetime, hasta: datetime) -> dict:
         "pensiones_cobradas": pagos["total"] or Decimal("0.00"),
         "pagos_pension": pagos["pagos"] or 0,
         "dias_pension": pagos["dias"] or 0,
-        "ingreso_total": total + (pagos["total"] or Decimal("0.00")),
+        # Lockers del periodo, también en su propio renglón.
+        "lockers_cobrados": lockers["total"] or Decimal("0.00"),
+        "cobros_locker": lockers["cobros"] or 0,
+        "ingreso_total": (
+            total
+            + (pagos["total"] or Decimal("0.00"))
+            + (lockers["total"] or Decimal("0.00"))
+        ),
     }
 
 

@@ -96,6 +96,24 @@ al boleto público, a la API ni a la bitácora.
 
 ---
 
+## Lockers
+
+Los 28 casilleros de la caseta se rentan por tiempo: **$10 la hora, $25 todo
+el día**. Sección *Lockers* (cabecera en escritorio; *Más* y acceso directo en
+la caja en el teléfono).
+
+| Regla | Cómo se cumple |
+|---|---|
+| **Numeración del mueble** | 7 columnas × 4 filas, por renglones: 1–7 arriba, el 8 debajo del 1. La pantalla dibuja la misma rejilla que la pared |
+| **Precio** | Mismo motor que los boletos (`domain/lockers.py` → `tarifas.cotizar`): mínimo una hora, 15 min de tolerancia sobre cada hora cumplida y nunca más de $25 por cada 24 h iniciadas. 1 h 16 min = $20; de 2 h 16 min a 24 h = $25 |
+| **Se cobra al recoger** | Entregar no exige turno; cobrar sí, y respeta el freno del turno de otra jornada. Devuelto dentro del primer minuto no se cobra |
+| **Un cliente por locker** | Restricción única parcial: una renta abierta por locker |
+| **Precio exhibido al rentar** | La renta apunta al precio vigente al entregarla y al cobrar copia sus cifras |
+| **Corte de caja** | Renglón propio «Lockers cobrados» en el turno, el comprobante, la corrección, el histórico y Reportes. En el turno abierto solo se dice cuántos, nunca cuánto |
+| **Permisos** | Cualquier operador renta y cobra; el perfil administrativo cambia el precio (con contraseña), saca lockers de servicio y cancela una renta **sin cobrar** con motivo y contraseña. Una renta cobrada no se cancela: se corrige con un ajuste del corte |
+
+---
+
 ## Caja rediseñada
 
 La interfaz se rediseñó con la identidad del logotipo —grafito y plata, con el
@@ -126,6 +144,7 @@ con los mismos rótulos y en el mismo orden:
   Cambio con que abrió
 + Boletos cobrados
 + Pensiones cobradas
++ Lockers cobrados
 = Debería haber en caja
   Contado al cerrar            (o el efectivo corregido, si hubo ajuste)
   Diferencia = contado − debería haber   → negativa: faltante · positiva: sobrante
