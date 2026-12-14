@@ -110,6 +110,7 @@ la caja en el teléfono).
 | **Un cliente por locker** | Restricción única parcial: una renta abierta por locker |
 | **Precio exhibido al rentar** | La renta apunta al precio vigente al entregarla y al cobrar copia sus cifras |
 | **Corte de caja** | Renglón propio «Lockers cobrados» en el turno, el comprobante, la corrección, el histórico y Reportes. En el turno abierto solo se dice cuántos, nunca cuánto |
+| **Métricas y PDF** | Sección «Lockers»: ingreso, rentas cobradas, importe y tiempo promedio, cuántas pagaron todo el día, canceladas sin cobro (indicador de control, en alerta) y en uso al consultar |
 | **Permisos** | Cualquier operador renta y cobra; el perfil administrativo cambia el precio (con contraseña), saca lockers de servicio y cancela una renta **sin cobrar** con motivo y contraseña. Una renta cobrada no se cancela: se corrige con un ajuste del corte |
 
 ---

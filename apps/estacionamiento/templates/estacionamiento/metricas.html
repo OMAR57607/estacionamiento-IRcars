@@ -110,6 +110,52 @@
 </div>
 {% endif %}
 
+{# -------------------------------------------------------------- Lockers #}
+{% comment %} Mismo criterio que la pensión: cifras sin gráfica y solo si hubo
+   movimiento. Las cancelaciones van en alerta porque liberar un locker sin
+   cobrar es el movimiento que taparía un cobro embolsado. {% endcomment %}
+{% with lk=metricas.lockers %}
+{% if lk.rentas or lk.en_uso or lk.cancelaciones %}
+<div class="tarjeta">
+  <h2>Lockers</h2>
+  <div class="indicadores">
+    <div class="indicador">
+      <div class="rotulo">Ingreso por lockers</div>
+      <div class="valor">{{ lk.ingreso|pesos }}</div>
+    </div>
+    <div class="indicador">
+      <div class="rotulo">Rentas cobradas</div>
+      <div class="valor">{{ lk.rentas }}</div>
+    </div>
+    <div class="indicador">
+      <div class="rotulo">Importe promedio</div>
+      <div class="valor">{{ lk.ticket|pesos }}</div>
+    </div>
+    <div class="indicador">
+      <div class="rotulo">Tiempo promedio</div>
+      <div class="valor">{{ lk.minutos_promedio|duracion }}</div>
+    </div>
+    <div class="indicador">
+      <div class="rotulo">Pagaron todo el día</div>
+      <div class="valor">{{ lk.dia_completo }}</div>
+    </div>
+    <div class="indicador{% if lk.cancelaciones %} alerta{% endif %}">
+      <div class="rotulo">Canceladas sin cobro</div>
+      <div class="valor">{{ lk.cancelaciones }}</div>
+    </div>
+    <div class="indicador">
+      <div class="rotulo">En uso hoy</div>
+      <div class="valor">{{ lk.en_uso }} de {{ lk.total }}</div>
+    </div>
+  </div>
+  <p class="ayuda">
+    El ingreso va aparte del cobrado en boletos y se cuenta por fecha de cobro.
+    «En uso hoy» es la situación al consultar.
+  </p>
+</div>
+{% endif %}
+{% endwith %}
+
 {# ----------------------------------------------------------- Horas pico #}
 <div class="tarjeta">
   <h2>Horas pico</h2>
