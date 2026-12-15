@@ -132,9 +132,17 @@ def cambiar_precio(
     Tarifa.objects.filter(activa=True, tipo_vehiculo=tipo_vehiculo).update(
         activa=False
     )
+    # El nombre es único y la marca llega al segundo: dos cambios en el mismo
+    # segundo —un doble envío del formulario, una integración que corrige de
+    # inmediato— chocaban y el segundo terminaba en un error del servidor.
+    nombre = base = f"{etiqueta} {ahora:%Y-%m-%d %H:%M:%S}"
+    intento = 1
+    while Tarifa.objects.filter(nombre=nombre).exists():
+        intento += 1
+        nombre = f"{base} ({intento})"
     tarifa = Tarifa.objects.create(
         tipo_vehiculo=tipo_vehiculo,
-        nombre=f"{etiqueta} {ahora:%Y-%m-%d %H:%M:%S}",
+        nombre=nombre,
         cuota_hora=parametros.cuota_hora,
         minutos_cortesia=parametros.minutos_cortesia,
         fraccion_minutos=parametros.fraccion_minutos,
