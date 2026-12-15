@@ -119,7 +119,7 @@ sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
 | Regla | Cómo se cumple |
 |---|---|
 | **Numeración del mueble** | 7 columnas × 4 filas, por renglones: 1–7 arriba, el 8 debajo del 1. La pantalla dibuja la misma rejilla que la pared |
-| **Precio** | Mismo motor que los boletos (`domain/lockers.py` → `tarifas.cotizar`): hora o fracción, sin tolerancia, y nunca más de $25 por cada 24 h iniciadas. Hasta 1 h = $10; 1 h 1 min a 2 h = $20; de 2 h 1 min a 24 h = $25 |
+| **Precio** | Mismo motor que los boletos (`domain/lockers.py` → `tarifas.cotizar`): hora o fracción, sin tolerancia, y nunca más de $25 por cada 24 h iniciadas. Hasta 1 h = $10; 1 h 1 min a 2 h = $20; de 2 h 1 min a 24 h = $25. Desde el segundo día ya no se cobra por hora: cada día iniciado suma $25 (24 h 1 min = $50; 48 h 1 min = $75). Los días se cuentan en bloques de 24 h desde la renta, no a medianoche |
 | **Se cobra al recoger** | Entregar no exige turno; cobrar sí, y respeta el freno del turno de otra jornada. Devuelto dentro del primer minuto no se cobra |
 | **Datos del cliente** | Obligatorios para rentar y validados por el dominio (`domain/lockers.py`): nombre de pila (solo letras, máximo 30, sin apellidos) y teléfono de 10 dígitos (acepta espacios, guiones, paréntesis y la clave +52; se guarda solo con dígitos). El teléfono se ve completo, con enlace para llamar, en el detalle del locker y oculto (`•• •••• 5678`) en el comprobante; ninguno se escribe en la bitácora. La «seña» (placa) ya no se captura: se conserva en las rentas anteriores |
 | **Un cliente por locker** | Restricción única parcial: una renta abierta por locker |

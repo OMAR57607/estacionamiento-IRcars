@@ -63,6 +63,32 @@ class TestPrecio:
     def test_nunca_mas_del_dia_por_cada_24_horas(self):
         assert _importe(3 * 24 * 60) == Decimal("75.00")
 
+    @pytest.mark.parametrize(
+        "minutos, importe",
+        [
+            (24 * 60 + 1, "50.00"),    # empieza el segundo día: +$25, sin horas
+            (25 * 60, "50.00"),        # una hora del segundo día no cuesta $10
+            (26 * 60 + 1, "50.00"),    # ni la tercera hora del segundo día
+            (48 * 60, "50.00"),
+            (48 * 60 + 1, "75.00"),    # tercer día: otros $25
+            (72 * 60 + 1, "100.00"),
+        ],
+    )
+    def test_desde_el_segundo_dia_cada_dia_suma_veinticinco(self, minutos, importe):
+        """
+        Regla del dueño: el cobro por hora solo vale el primer día; después,
+        cada día iniciado son $25 «en automático».
+        """
+        assert _importe(minutos) == Decimal(importe)
+
+    def test_el_dia_se_cuenta_desde_la_renta_y_no_a_medianoche(self):
+        """Rentado a las 22:00 y recogido a las 08:00: 10 horas, un solo día."""
+        noche = datetime(2026, 1, 15, 22, 0, tzinfo=timezone.utc)
+        cobro = dominio.cotizar_renta(
+            entrada=noche, salida=noche + timedelta(hours=10), parametros=PRECIO
+        )
+        assert cobro.importe == Decimal("25.00")
+
     def test_los_segundos_no_se_cobran(self):
         cobro = dominio.cotizar_renta(
             entrada=INICIO,
