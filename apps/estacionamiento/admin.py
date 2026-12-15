@@ -1,10 +1,12 @@
 """
 Panel de administración.
 
-Se usa para el alta del cuadro tarifario y del inventario de cajones. Los
-folios se exponen en **modo solo lectura**: su edición manual destruiría la
-trazabilidad contable. Las correcciones se hacen por el endpoint de
-cancelación, que deja constancia del motivo y del operador.
+Se usa para el inventario de cajones. Los folios y el cuadro tarifario se
+exponen en **modo solo lectura**: editar un folio destruiría la trazabilidad
+contable, y editar un precio en su propio registro cambiaría lo que pagan los
+vehículos que ya están dentro. Las correcciones se hacen por el endpoint de
+cancelación, y el precio se cambia en la pantalla de Precio, que pide la
+contraseña, crea un precio nuevo y deja constancia en la bitácora.
 """
 from django.contrib import admin
 
@@ -19,23 +21,6 @@ from .models import (
     Tarifa,
     TarifaLocker,
 )
-
-
-@admin.register(Tarifa)
-class TarifaAdmin(admin.ModelAdmin):
-    list_display = (
-        "nombre",
-        "cuota_hora",
-        "fraccion_minutos",
-        "minutos_cortesia",
-        "minutos_tolerancia",
-        "cobro_minimo",
-        "tope_diario",
-        "activa",
-        "vigente_desde",
-    )
-    list_filter = ("activa",)
-    search_fields = ("nombre",)
 
 
 @admin.register(Cajon)
@@ -87,6 +72,24 @@ class _SoloLectura(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Tarifa)
+class TarifaAdmin(_SoloLectura):
+    list_display = (
+        "nombre",
+        "tipo_vehiculo",
+        "cuota_hora",
+        "fraccion_minutos",
+        "minutos_cortesia",
+        "minutos_tolerancia",
+        "cobro_minimo",
+        "tope_diario",
+        "activa",
+        "vigente_desde",
+    )
+    list_filter = ("activa", "tipo_vehiculo")
+    search_fields = ("nombre",)
 
 
 @admin.register(PlanPension)
