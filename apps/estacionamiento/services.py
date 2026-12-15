@@ -34,7 +34,7 @@ from .domain.exceptions import (
     VehiculoYaDentro,
 )
 from .domain import pensiones as dominio_pensiones
-from .domain.tarifas import Cotizacion, cotizar, minutos_transcurridos
+from .domain.tarifas import Cotizacion, ParametrosTarifa, cotizar, minutos_transcurridos
 from .models import (
     Cajon,
     EstadoFolio,
@@ -100,6 +100,65 @@ def obtener_tarifa_vigente(
             f"No hay un precio vigente para {etiqueta}. Regístrelo en la "
             "pantalla de Precio antes de operar."
         )
+    return tarifa
+
+
+@transaction.atomic
+def cambiar_precio(
+    *,
+    parametros: ParametrosTarifa,
+    tipo_vehiculo: str = TipoVehiculo.AUTOMOVIL,
+    operador=None,
+) -> Tarifa:
+    """
+    Crea el precio nuevo y desactiva el anterior **del mismo tipo**.
+
+    El filtro por tipo no es un detalle: sin él, cambiar el precio del
+    automóvil desactivaría el de la motocicleta y la siguiente moto no podría
+    entrar. La base lo impediría a medias —solo garantiza que no haya dos
+    activos del mismo tipo—, así que la regla tiene que estar aquí.
+
+    El nombre lleva marca de tiempo porque el modelo lo exige único y ya no se
+    pide al usuario, que no tiene por qué bautizar un precio.
+
+    Vivía en la vista, sin transacción: si la creación fallaba después de
+    desactivar el anterior, ese tipo de vehículo se quedaba sin precio y la
+    caseta no podía cobrarlo. Tampoco dejaba rastro de quién lo cambió, siendo
+    el parámetro más sensible del sistema; los precios de locker y de pensión
+    sí lo dejaban.
+    """
+    ahora = timezone.now()
+    etiqueta = TipoVehiculo(tipo_vehiculo).label
+    Tarifa.objects.filter(activa=True, tipo_vehiculo=tipo_vehiculo).update(
+        activa=False
+    )
+    tarifa = Tarifa.objects.create(
+        tipo_vehiculo=tipo_vehiculo,
+        nombre=f"{etiqueta} {ahora:%Y-%m-%d %H:%M:%S}",
+        cuota_hora=parametros.cuota_hora,
+        minutos_cortesia=parametros.minutos_cortesia,
+        fraccion_minutos=parametros.fraccion_minutos,
+        minutos_tolerancia=parametros.minutos_tolerancia,
+        cobro_minimo=parametros.cobro_minimo,
+        tope_diario=parametros.tope_diario,
+        activa=True,
+        vigente_desde=ahora,
+    )
+    # WARNING, como los precios de locker y de pensión: cambiar lo que se
+    # cobra debe saltar a la vista al revisar la bitácora.
+    logger.warning(
+        "Precio cambiado | tarifa=%s tipo=%s hora=%s cortesia=%s fraccion=%s "
+        "tolerancia=%s minimo=%s tope=%s operador=%s",
+        tarifa.pk,
+        tipo_vehiculo,
+        tarifa.cuota_hora,
+        tarifa.minutos_cortesia,
+        tarifa.fraccion_minutos,
+        tarifa.minutos_tolerancia,
+        tarifa.cobro_minimo,
+        tarifa.tope_diario,
+        getattr(operador, "username", "sistema"),
+    )
     return tarifa
 
 
