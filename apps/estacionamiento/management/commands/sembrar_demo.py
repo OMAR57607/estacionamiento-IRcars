@@ -16,7 +16,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from apps.estacionamiento.models import Cajon, PlanPension, Tarifa, TipoCajon
+from apps.estacionamiento.models import Cajon, PlanPension, Tarifa, TipoCajon, TipoVehiculo
 
 
 class Command(BaseCommand):
@@ -33,20 +33,16 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **opciones):
         # --- Tarifa ---------------------------------------------------------
-        # La vigencia se fija un día atrás para que ampare cualquier folio que
-        # se registre de inmediato en las pruebas.
-        tarifa, creada = Tarifa.objects.get_or_create(
-            nombre="General",
-            defaults={
-                "cuota_hora": opciones["cuota_hora"],
-                "minutos_cortesia": opciones["cortesia"],
-                "fraccion_minutos": 1,  # cobro proporcional por minuto real
-                "cobro_minimo": Decimal("0.00"),
-                "tope_diario": opciones["tope_diario"],
-                "activa": True,
-                "vigente_desde": timezone.now() - timezone.timedelta(days=1),
-            },
-        )
+        # Si ya hay un precio de automóvil en uso —lo fijó la dueña, o una
+        # siembra anterior—, se respeta. Antes se creaba «General» de todos
+        # modos y la base, que admite un solo precio activo por tipo, abortaba
+        # la siembra con un IntegrityError.
+        tarifa = Tarifa.objects.filter(
+            activa=True, tipo_vehiculo=TipoVehiculo.AUTOMOVIL
+        ).first()
+        creada = False
+        if tarifa is None:
+            tarifa, creada = self._tarifa_general(opciones)
         self.stdout.write(
             self.style.SUCCESS(f"Tarifa {'creada' if creada else 'existente'}: {tarifa}")
         )
@@ -100,3 +96,31 @@ class Command(BaseCommand):
             self.stdout.write("Usuario 'operador' ya existía.")
 
         self.stdout.write(self.style.SUCCESS("Siembra completada."))
+
+    @staticmethod
+    def _tarifa_general(opciones) -> tuple[Tarifa, bool]:
+        """
+        El precio de demostración, si no hay ninguno de automóvil en uso.
+
+        La vigencia se fija un día atrás para que ampare cualquier folio que se
+        registre de inmediato en las pruebas. Si «General» quedó desactivada
+        por un cambio de precio posterior, se vuelve a poner en uso: sin precio
+        activo la demostración no puede registrar ni una entrada.
+        """
+        tarifa, creada = Tarifa.objects.get_or_create(
+            nombre="General",
+            defaults={
+                "tipo_vehiculo": TipoVehiculo.AUTOMOVIL,
+                "cuota_hora": opciones["cuota_hora"],
+                "minutos_cortesia": opciones["cortesia"],
+                "fraccion_minutos": 1,  # cobro proporcional por minuto real
+                "cobro_minimo": Decimal("0.00"),
+                "tope_diario": opciones["tope_diario"],
+                "activa": True,
+                "vigente_desde": timezone.now() - timezone.timedelta(days=1),
+            },
+        )
+        if not tarifa.activa:
+            tarifa.activa = True
+            tarifa.save(update_fields=["activa"])
+        return tarifa, creada

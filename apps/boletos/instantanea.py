@@ -29,9 +29,9 @@ def parametros_exhibidos(folio):
     entrar aunque el precio haya subido después.
 
     Vive aquí, y no repetida en cada lector, porque es una regla con efecto
-    económico: la usan tanto la instantánea que se publica como la vista
-    pública que lee el folio directamente, y si divergieran, el mismo boleto
-    mostraría precios distintos según por dónde se consultara.
+    económico: la usan la vista pública y la presentación del boleto, y si
+    divergieran, el mismo boleto mostraría precios distintos según por dónde
+    se consultara.
     """
     from apps.estacionamiento.domain.tarifas import ParametrosTarifa
 
@@ -46,39 +46,3 @@ def parametros_exhibidos(folio):
         )
 
     return folio.tarifa.a_parametros()
-
-
-def instantanea_publica(folio) -> dict:
-    """
-    Traduce un `Folio` a la carga que verá el cliente en su teléfono.
-
-    Lo que **no** se incluye es tan importante como lo que sí: no viajan la
-    placa completa, el operador de entrada o salida, el turno, el pago
-    recibido, el cambio entregado, las observaciones internas ni el desglose
-    del corte. El servicio de boletos no puede filtrar un dato que nunca
-    recibió.
-
-    Qué tarifa se exhibe lo decide `parametros_exhibidos`, compartida con la
-    vista pública que lee el folio directamente.
-    """
-    parametros = parametros_exhibidos(folio)
-
-    return {
-        "version": VERSION_CONTRATO,
-        "uuid_folio": str(folio.uuid),
-        "placa_enmascarada": enmascarar_placa(folio.placa),
-        "estado": folio.estado,
-        # `cajon_id` en lugar de `folio.cajon` evita una consulta adicional por
-        # cada publicación: solo se resuelve el objeto si realmente hay cajón.
-        "ubicacion": folio.cajon.codigo if folio.cajon_id else "",
-        "entrada_en": _marca(folio.entrada_en),
-        "salida_en": _marca(folio.salida_en),
-        "minutos": folio.minutos,
-        "importe": _texto(folio.importe),
-        "cuota_hora": _texto(parametros.cuota_hora),
-        "minutos_cortesia": parametros.minutos_cortesia,
-        "fraccion_minutos": parametros.fraccion_minutos,
-        "minutos_tolerancia": parametros.minutos_tolerancia,
-        "cobro_minimo": _texto(parametros.cobro_minimo),
-        "tope_diario": _texto(parametros.tope_diario),
-    }

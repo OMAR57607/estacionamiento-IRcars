@@ -7,7 +7,6 @@ nadie nota hasta que estorban en la caseta: el icono al añadir la aplicación
 a la pantalla de inicio, la navegación alcanzable con el pulgar y la ausencia
 de colores fijos que anularían el tema oscuro.
 """
-import json
 import re
 from pathlib import Path
 

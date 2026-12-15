@@ -16,18 +16,15 @@ con su contraseña.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from .. import services, services_caja, services_pensiones
+from .. import services_caja, services_pensiones
 from ..domain.exceptions import ErrorDominio
 from ..domain.pensiones import MAXIMO_DIAS
 from ..models import EstadoPagoPension, EstadoPension, PagoPension, Pension
