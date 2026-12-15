@@ -332,14 +332,33 @@ class TestSuperficieDeAtaque:
         )
         assert client.get(ruta_de(boleto.uuid), secure=True).status_code == 200
 
-    def test_el_sondeo_sostenido_se_corta(self, client, boleto, servicio_configurado):
+    def test_el_sondeo_sostenido_se_corta(
+        self, client, boleto, servicio_configurado, monkeypatch
+    ):
         """
         Pasado el límite por minuto y por IP, el servicio responde 429.
 
         El límite es holgado —un cliente puede refrescar su boleto cuanto
         quiera— y suficiente para cortar un recorrido automatizado de
         direcciones.
+
+        El reloj se fija a propósito, igual que en el límite del acceso
+        (`test_superficie.py`). La ventana es fija —el minuto forma parte de la
+        clave del contador— y, si las 61 consultas cruzaban el cambio de
+        minuto, se repartían en dos contadores y ninguno llegaba al tope: la
+        prueba fallaba sin que nada estuviera roto. Contra PostgreSQL, donde
+        cada consulta tarda más, ocurría en torno a una de cada veinte
+        corridas. El instante elegido es pasado para no coincidir nunca con la
+        ventana real de las demás pruebas de la sesión.
         """
+        from apps.boletos import limites
+
+        monkeypatch.setattr(limites, "request_timestamp", lambda: 1_600_000_000.0)
+
         ruta = ruta_de(boleto.uuid)
-        codigos = {client.get(ruta, secure=True).status_code for _ in range(61)}
-        assert 429 in codigos
+        codigos = [client.get(ruta, secure=True).status_code for _ in range(61)]
+
+        # Con el reloj quieto el resultado es exacto: las 60 permitidas pasan
+        # y solo la siguiente se corta.
+        assert codigos[:60] == [200] * 60
+        assert codigos[60] == 429
