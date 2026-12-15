@@ -1544,18 +1544,42 @@ def _rango_local(desde, hasta) -> tuple[datetime, datetime]:
     )
 
 
+# Lo que Excel y LibreOffice interpretan como inicio de fórmula.
+_INICIO_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _celda_csv(valor):
+    """
+    Neutraliza un texto que la hoja de cálculo tomaría por fórmula.
+
+    El nombre de usuario de Django admite «+», «-» y «@» al inicio: un
+    operador llamado «-2+3» saldría calculado en el archivo del contador, y
+    uno con una fórmula de verdad se ejecutaría al abrirlo. Se antepone un
+    apóstrofo, que la hoja oculta y que deja el texto tal cual (recomendación
+    de OWASP para la inyección en CSV). Los números no se tocan.
+    """
+    if isinstance(valor, str) and valor.startswith(_INICIO_DE_FORMULA):
+        return "'" + valor
+    return valor
+
+
 def _exportar_csv(folios) -> HttpResponse:
     """
     Exporta los folios a CSV.
 
-    Se usa `utf-8-sig` porque Excel en Windows requiere la marca de orden de
-    bytes para interpretar los acentos; sin ella el contador ve texto corrupto
-    y supone que el archivo está dañado.
+    Excel en Windows requiere la marca de orden de bytes (BOM) para
+    interpretar los acentos; sin ella el contador ve texto corrupto y supone
+    que el archivo está dañado. Se escribe **una sola vez**, con su escape
+    `\\ufeff` a la vista, y la respuesta va en `utf-8` simple: con
+    `utf-8-sig`, cada escritura del `csv.writer` se codificaba por separado
+    y llevaba su propio BOM, de modo que el archivo salía con tres al inicio
+    y uno pegado al folio de cada renglón, invisible en Excel pero
+    suficiente para que una búsqueda por folio no encontrara nada.
     """
-    respuesta = HttpResponse(content_type="text/csv; charset=utf-8-sig")
+    respuesta = HttpResponse(content_type="text/csv; charset=utf-8")
     nombre = f"folios_{timezone.localtime():%Y%m%d_%H%M}.csv"
     respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
-    respuesta.write("﻿")
+    respuesta.write("\ufeff")
 
     escritor = csv.writer(respuesta)
     escritor.writerow(
@@ -1580,7 +1604,7 @@ def _exportar_csv(folios) -> HttpResponse:
         escritor.writerow(
             [
                 folio.uuid,
-                folio.placa,
+                _celda_csv(folio.placa),
                 timezone.localtime(folio.entrada_en).strftime("%d/%m/%Y %H:%M"),
                 timezone.localtime(folio.salida_en).strftime("%d/%m/%Y %H:%M")
                 if folio.salida_en
@@ -1590,7 +1614,7 @@ def _exportar_csv(folios) -> HttpResponse:
                 folio.pago_recibido if folio.pago_recibido is not None else "",
                 folio.cambio if folio.cambio is not None else "",
                 folio.tarifa_cuota_hora,
-                folio.operador_salida or "",
+                _celda_csv(str(folio.operador_salida or "")),
                 folio.turno_id or "",
                 "sí" if folio.pension_id else "no",
             ]
