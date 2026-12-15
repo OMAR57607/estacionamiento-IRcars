@@ -166,7 +166,7 @@
     {% else %}
       <p>
         La hora de mayor afluencia es la de las <strong>{{ pico.etiqueta }}</strong>,
-        con {{ pico.conteo }} entradas: el {{ pico.porcentaje }} % de todas las del periodo.
+        con {{ pico.conteo }} entrada{{ pico.conteo|pluralize }}: el {{ pico.porcentaje }} % de todas las del periodo.
         {% if pico.hay_empate %}
           Mismo volumen en:
           {% for h in pico.empates %}{{ h|stringformat:"02d" }}:00 h{% if not forloop.last %}, {% endif %}{% endfor %}.
@@ -219,7 +219,8 @@
   <p>
     Placas con {{ metricas.clientes.minimo_visitas }} visitas o más dentro del
     periodo. Son <strong>{{ metricas.clientes.placas_frecuentes }}</strong> de
-    {{ metricas.clientes.placas_atendidas }} placas atendidas y aportan
+    {{ metricas.clientes.placas_atendidas }} placa{{ metricas.clientes.placas_atendidas|pluralize }}
+    atendida{{ metricas.clientes.placas_atendidas|pluralize }} y aportan
     <strong>{{ metricas.clientes.gasto_frecuentes|pesos }}</strong>, el
     {{ metricas.clientes.parte_del_ingreso }} % del ingreso. Las motos no se
     cuentan: por lo regular no traen placa.
