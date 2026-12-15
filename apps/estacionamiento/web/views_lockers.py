@@ -327,7 +327,13 @@ def cancelar(request, uuid):
 @require_POST
 def servicio(request, numero: int):
     """Saca un locker de servicio o lo devuelve. Sin efecto económico."""
-    activo = request.POST.get("activo") == "1"
+    # Solo los dos valores que mandan los botones del detalle: un envío sin el
+    # campo o con otro valor no debe sacar de servicio un locker por omisión.
+    valor = request.POST.get("activo")
+    if valor not in ("0", "1"):
+        messages.error(request, "Acción no reconocida.")
+        return redirect("web:locker", numero=numero)
+    activo = valor == "1"
     try:
         services_lockers.cambiar_servicio(numero=numero, activo=activo, operador=request.user)
     except ErrorDominio as exc:
