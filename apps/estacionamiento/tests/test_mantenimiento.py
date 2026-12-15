@@ -325,3 +325,131 @@ class TestPantallaWeb:
         client.get(reverse("web:mantenimiento"))
 
         assert Folio.objects.exists()
+
+
+class TestDependenciasDelTurno:
+    """
+    Todo lo que cuelga de un turno se va con él.
+
+    El borrado fallaba con un error de base de datos en cuanto existía un
+    pago de pensión o una corrección de corte: ambos apuntan al turno con
+    `PROTECT` y nadie los borraba antes. En la pantalla se veía como un
+    error del servidor, sin explicación.
+    """
+
+    @pytest.fixture
+    def pension_pagada(self, operador):
+        from apps.estacionamiento import services_pensiones
+
+        pension = services_pensiones.registrar_pension(
+            placa="PEN-001",
+            tipo_vehiculo="AUTO",
+            nombre_cliente="Cliente de prueba",
+            operador=operador,
+        )
+        services_pensiones.cobrar_pension(
+            pension_id=pension.pk, dias=2, pago_recibido=None, operador=operador
+        )
+        pension.refresh_from_db()
+        assert pension.vigente_hasta is not None
+        return pension
+
+    def test_borra_con_pagos_de_pension(self, con_movimientos, operador, pension_pagada):
+        from apps.estacionamiento.models import PagoPension, Pension
+
+        resultado = services_mantenimiento.purgar_movimientos(
+            operador=operador, respaldar=False
+        )
+
+        assert resultado["pagos_pension_borrados"] == 1
+        assert not PagoPension.objects.exists()
+        assert not Turno.objects.exists()
+        # El cliente se conserva; lo que pagó, no.
+        pension = Pension.objects.get(pk=pension_pagada.pk)
+        assert pension.nombre_cliente == "Cliente de prueba"
+        assert pension.vigente_hasta is None
+        assert resultado["pensiones_sin_pago"] == 1
+
+    def test_una_pension_conservada_ya_no_cubre_la_entrada(
+        self, con_movimientos, operador, pension_pagada
+    ):
+        # Sin el pago que la respaldaba, su vigencia sería una estancia
+        # gratis. Al volver a entrar, el vehículo no está cubierto.
+        from apps.estacionamiento import services_pensiones
+
+        services_mantenimiento.purgar_movimientos(operador=operador, respaldar=False)
+        pension = services_pensiones.obtener(pension_pagada.pk)
+        assert services_pensiones.vigencia(pension).value != "VIGENTE"
+
+    def test_borra_con_correcciones_de_corte(self, tarifa, operador):
+        from apps.estacionamiento.models import AjusteCorte
+
+        cajero = get_user_model().objects.create_user(
+            username="cajero", password="clave-de-prueba-1234"
+        )
+        turno = services_caja.abrir_turno(operador=cajero, fondo_inicial=Decimal("100"))
+        services_caja.cerrar_turno(turno_id=turno.pk, efectivo_declarado=Decimal("90"))
+        services_caja.ajustar_corte(
+            turno_id=turno.pk,
+            efectivo_corregido=Decimal("100"),
+            motivo="RECUENTO",
+            justificacion="Se recontó el efectivo completo",
+            autorizo=operador,
+        )
+
+        resultado = services_mantenimiento.purgar_movimientos(
+            operador=operador, respaldar=False
+        )
+
+        assert resultado["ajustes_borrados"] == 1
+        assert not AjusteCorte.objects.exists()
+        assert not Turno.objects.exists()
+
+    def test_borra_con_rentas_de_locker(self, con_movimientos, operador):
+        from apps.estacionamiento import services_lockers
+        from apps.estacionamiento.models import Locker, RentaLocker
+
+        services_lockers.rentar(numero=3, operador=operador)
+        resultado = services_mantenimiento.purgar_movimientos(
+            operador=operador, respaldar=False
+        )
+
+        assert resultado["rentas_locker_borradas"] == 1
+        assert not RentaLocker.objects.exists()
+        assert Locker.objects.count() == 28
+
+    def test_cubre_todo_lo_que_referencia_un_turno(self):
+        # Candado para el futuro: el próximo modelo que apunte a un turno con
+        # PROTECT volvería a romper el borrado. Si esta prueba falla, agregue
+        # su borrado en `purgar_movimientos` y súmelo aquí.
+        from apps.estacionamiento.models import AjusteCorte, PagoPension, RentaLocker
+
+        dependientes = {rel.related_model for rel in Turno._meta.related_objects}
+        assert dependientes == {Folio, RentaLocker, PagoPension, AjusteCorte}
+        # Los folios, a su vez, no deben tener dependientes que se queden
+        # huérfanos o bloqueen su borrado.
+        assert {rel.related_model for rel in Folio._meta.related_objects} == set()
+
+    def test_el_resumen_avisa_de_pagos_y_pensiones(
+        self, con_movimientos, operador, pension_pagada
+    ):
+        resumen = services_mantenimiento.resumen_movimientos()
+        assert resumen["pagos_pension"] == 1
+        assert resumen["pensiones_pagadas"] == 1
+
+    def test_la_pantalla_borra_y_lo_dice(self, client, operador, con_movimientos, pension_pagada):
+        from django.urls import reverse
+
+        client.force_login(operador)
+        previo = client.get(reverse("web:mantenimiento")).content.decode()
+        assert "Pagos de pensión" in previo
+        assert "quedarán sin pagar" in previo
+
+        respuesta = client.post(
+            reverse("web:mantenimiento"), {"clave": "clave-de-prueba-1234"}, follow=True
+        )
+        contenido = respuesta.content.decode()
+        assert respuesta.status_code == 200
+        assert "1 pago(s) de pensión" in contenido
+        assert "se conservan sin pagar" in contenido
+        assert not Turno.objects.exists()

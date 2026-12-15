@@ -1483,8 +1483,20 @@ def mantenimiento(request):
             f"Se borraron {resultado['folios_borrados']} registro(s) de boletos "
             f"y {resultado['turnos_borrados']} turno(s)."
         )
-        if resultado["precios_borrados"]:
-            aviso += f" También {resultado['precios_borrados']} precio(s) del histórico."
+        extras = [
+            (resultado["rentas_locker_borradas"], "renta(s) de locker"),
+            (resultado["pagos_pension_borrados"], "pago(s) de pensión"),
+            (resultado["ajustes_borrados"], "corrección(es) de corte"),
+            (resultado["precios_borrados"], "precio(s) del histórico"),
+        ]
+        detalle = ", ".join(f"{cuantos} {que}" for cuantos, que in extras if cuantos)
+        if detalle:
+            aviso += f" También {detalle}."
+        if resultado["pensiones_sin_pago"]:
+            aviso += (
+                f" {resultado['pensiones_sin_pago']} pensión(es) se conservan sin pagar:"
+                " cóbrelas de nuevo o dé de baja las de prueba."
+            )
         messages.success(request, aviso + " La caja queda lista para operar.")
         return redirect("web:mantenimiento")
 
