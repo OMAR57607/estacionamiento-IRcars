@@ -17,10 +17,13 @@ from django.utils import timezone
 
 from apps.estacionamiento import services, services_caja, services_pensiones as sp
 from apps.estacionamiento.domain.exceptions import (
+    ErrorConfiguracion,
     PagoInsuficiente,
     PagoNoCancelable,
     PensionDeBaja,
+    PensionNoEncontrada,
     PensionYaExiste,
+    PlanNoConfigurado,
     SinTurnoAbierto,
 )
 from apps.estacionamiento.models import (
@@ -350,3 +353,152 @@ class TestBusquedaYBitacora:
         assert "Laura" not in caplog.text
         assert "5555500142" not in caplog.text
         assert "ABC123" in caplog.text
+
+
+class TestCasosDeError:
+    """
+    Cada caso de uso rechaza con un error de dominio —que la pantalla muestra
+    como mensaje— y no deja nada a medias.
+    """
+
+    def test_sin_precio_vigente_no_hay_plan_ni_alta(self, cajero):
+        PlanPension.objects.update(activo=False)
+        assert sp.plan_vigente_o_nada() is None
+        with pytest.raises(PlanNoConfigurado):
+            sp.plan_vigente()
+        with pytest.raises(PlanNoConfigurado):
+            _alta(cajero)
+        assert not Pension.objects.exists()
+
+    def test_obtener_una_pension_inexistente(self):
+        with pytest.raises(PensionNoEncontrada):
+            sp.obtener(999)
+
+    @pytest.mark.parametrize(
+        "cambios, aviso",
+        [
+            ({"placa": "  "}, "(?i)placa"),
+            ({"nombre_cliente": "   "}, "nombre"),
+            ({"tipo_vehiculo": "TANQUE"}, "Tipo de vehículo"),
+        ],
+    )
+    def test_el_alta_valida_sus_datos(self, cajero, cambios, aviso):
+        datos = {
+            "placa": "ABC123", "tipo_vehiculo": TipoVehiculo.AUTOMOVIL,
+            "nombre_cliente": "Laura", "operador": cajero,
+        }
+        datos.update(cambios)
+        with pytest.raises(ErrorConfiguracion, match=aviso):
+            sp.registrar_pension(**datos)
+        assert not Pension.objects.exists()
+
+    def test_dos_altas_simultaneas_las_frena_la_base_sin_romper_la_transaccion(
+        self, cajero, monkeypatch
+    ):
+        # Simula la carrera: la otra caja dio de alta la placa entre la
+        # consulta previa y el INSERT. La restricción única lo rechaza dentro
+        # del punto de guardado y la transacción externa sigue utilizable.
+        _alta(cajero)
+        from django.db.models.query import QuerySet
+
+        monkeypatch.setattr(QuerySet, "exists", lambda self: False)
+        with pytest.raises(PensionYaExiste):
+            _alta(cajero)
+        monkeypatch.undo()
+        assert Pension.objects.filter(placa="ABC123").count() == 1
+
+    def test_editar_datos_normaliza_y_no_toca_la_placa(self, cajero):
+        pension = _alta(cajero)
+        sp.editar_datos(
+            pension_id=pension.pk, nombre_cliente="  Laura M. ",
+            telefono="", descripcion_vehiculo=" Rojo ", notas=None,
+        )
+        pension.refresh_from_db()
+        assert (pension.nombre_cliente, pension.telefono) == ("Laura M.", "")
+        assert (pension.descripcion_vehiculo, pension.notas) == ("Rojo", "")
+        assert pension.placa == "ABC123"
+
+    def test_editar_datos_rechaza(self, cajero):
+        pension = _alta(cajero)
+        with pytest.raises(PensionNoEncontrada):
+            sp.editar_datos(pension_id=999, nombre_cliente="X")
+        with pytest.raises(ErrorConfiguracion, match="nombre"):
+            sp.editar_datos(pension_id=pension.pk, nombre_cliente=" ")
+        sp.dar_de_baja(pension_id=pension.pk, motivo="Fin", operador=cajero)
+        with pytest.raises(PensionDeBaja):
+            sp.editar_datos(pension_id=pension.pk, nombre_cliente="X")
+        pension.refresh_from_db()
+        assert pension.nombre_cliente == "Laura Méndez"
+
+    def test_la_baja_rechaza(self, cajero):
+        pension = _alta(cajero)
+        with pytest.raises(ErrorConfiguracion, match="motivo"):
+            sp.dar_de_baja(pension_id=pension.pk, motivo="  ", operador=cajero)
+        with pytest.raises(PensionNoEncontrada):
+            sp.dar_de_baja(pension_id=999, motivo="Fin", operador=cajero)
+        sp.dar_de_baja(pension_id=pension.pk, motivo="Fin", operador=cajero)
+        with pytest.raises(PensionDeBaja, match="ya estaba"):
+            sp.dar_de_baja(pension_id=pension.pk, motivo="Otra", operador=cajero)
+        pension.refresh_from_db()
+        assert pension.motivo_baja == "Fin"
+
+    def test_cobrar_una_pension_inexistente(self, cajero, turno):
+        with pytest.raises(PensionNoEncontrada):
+            sp.cobrar_pension(pension_id=999, dias=1, pago_recibido=None, operador=cajero)
+        assert not PagoPension.objects.exists()
+
+    def test_la_cancelacion_rechaza(self, cajero, turno):
+        pago = sp.cobrar_pension(
+            pension_id=_alta(cajero).pk, dias=1, pago_recibido=None, operador=cajero
+        )
+        with pytest.raises(ErrorConfiguracion, match="motivo"):
+            sp.cancelar_pago(pago_id=pago.pk, motivo=" ", operador=cajero)
+        with pytest.raises(PagoNoCancelable, match="No existe"):
+            sp.cancelar_pago(pago_id=999, motivo="Error", operador=cajero)
+        sp.cancelar_pago(pago_id=pago.pk, motivo="Error", operador=cajero)
+        with pytest.raises(PagoNoCancelable, match="ya estaba cancelado"):
+            sp.cancelar_pago(pago_id=pago.pk, motivo="Otra vez", operador=cajero)
+
+    def test_cancelar_el_unico_pago_deja_la_pension_sin_pago(self, cajero, turno):
+        pension = _alta(cajero)
+        pago = sp.cobrar_pension(pension_id=pension.pk, dias=1, pago_recibido=None, operador=cajero)
+        sp.cancelar_pago(pago_id=pago.pk, motivo="Error", operador=cajero)
+        pension.refresh_from_db()
+        assert pension.vigente_hasta is None
+        assert sp.vigencia(pension).value == "SIN_PAGO"
+        # El efectivo devuelto ya no cuenta en el corte del turno.
+        resumen = services_caja.calcular_resumen(turno)
+        assert (resumen.total_pensiones, resumen.pagos_pension) == (Decimal("0.00"), 0)
+
+    @pytest.mark.parametrize("precio", [None, Decimal("0"), Decimal("-1")])
+    def test_el_precio_debe_ser_positivo(self, precio):
+        with pytest.raises(ErrorConfiguracion):
+            sp.cambiar_precio(precio_diario=precio)
+        assert PlanPension.objects.get(activo=True).precio_diario == PRECIO
+
+
+class TestFiltrosDeLaLista:
+    def test_las_bajas_solo_con_su_filtro_o_si_se_piden(self, cajero):
+        activa = _alta(cajero)
+        baja = _alta(cajero, placa="XYZ987")
+        sp.dar_de_baja(pension_id=baja.pk, motivo="Fin", operador=cajero)
+
+        assert [f["pension"] for f in sp.listar()] == [activa]
+        assert [f["pension"] for f in sp.listar(filtro="BAJA")] == [baja]
+        assert {f["pension"] for f in sp.listar(incluir_bajas=True)} == {activa, baja}
+
+    def test_el_filtro_de_vigencia_deja_solo_las_que_coinciden(self, cajero):
+        ahora = timezone.now()
+        vencida = _alta(cajero, placa="VEN001")
+        Pension.objects.filter(pk=vencida.pk).update(vigente_hasta=ahora - timedelta(hours=1))
+        vigente = _alta(cajero, placa="VIG001")
+        Pension.objects.filter(pk=vigente.pk).update(vigente_hasta=ahora + timedelta(days=3))
+        sin_pago = _alta(cajero, placa="SIN001")
+
+        def placas(filtro):
+            return [f["pension"].placa for f in sp.listar(filtro=filtro, ahora=ahora)]
+
+        assert placas("VENCIDA") == [vencida.placa]
+        assert placas("SIN_PAGO") == [sin_pago.placa]
+        assert placas("VIGENTE") == [vigente.placa]
+        assert placas("POR_VENCER") == []

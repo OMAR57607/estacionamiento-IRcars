@@ -98,6 +98,11 @@ class TestVigencia:
         assert d.monto_del_periodo(Decimal("180.00"), 1) == Decimal("180.00")
         assert d.monto_del_periodo(Decimal("180.00"), 7) == Decimal("1260.00")
 
+    @pytest.mark.parametrize("precio", [Decimal("0"), Decimal("-180.00")])
+    def test_sin_precio_positivo_no_hay_monto(self, precio):
+        with pytest.raises(ErrorConfiguracion, match="mayor a cero"):
+            d.monto_del_periodo(precio, 1)
+
 
 class TestSalida:
     def test_dentro_de_la_vigencia_no_se_cobra(self):

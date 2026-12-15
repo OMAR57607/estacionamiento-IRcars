@@ -561,16 +561,13 @@ def cambiar_precio(*, precio_diario: Decimal, operador=None) -> PlanPension:
 # --- Corte y reportes --------------------------------------------------------
 
 
-def importes_del_turno(turno) -> list[Decimal]:
-    """Montos de los pagos de pensión vigentes del turno. Base del corte."""
-    return list(
-        PagoPension.objects.filter(turno=turno, estado=EstadoPagoPension.VIGENTE)
-        .order_by("creado_en")
-        .values_list("monto", flat=True)
-    )
-
-
 def pagos_del_turno(turno):
+    """
+    Pagos de pensión vigentes del turno, para el detalle del corte.
+
+    Los importes que suman al corte los toma `services_caja` con el mismo
+    criterio (`_importes_pension_del_turno`): un pago cancelado no cuenta.
+    """
     return (
         PagoPension.objects.select_related("pension")
         .filter(turno=turno, estado=EstadoPagoPension.VIGENTE)
