@@ -28,7 +28,12 @@
 
   <p class="cifra">Nº {{ renta.locker.numero }}</p>
   <dl class="pares">
-    {% if renta.referencia %}<div><dt>Cliente</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
+    {% if renta.nombre %}<div><dt>Nombre</dt><dd>{{ renta.nombre }}</dd></div>{% endif %}
+      {% comment %} Oculto salvo los últimos cuatro dígitos: el comprobante lo ve, o
+         se lo lleva en foto, el cliente, y basta para confirmar que es el suyo.
+         {% endcomment %}
+      {% if renta.telefono %}<div><dt>Teléfono</dt><dd>{{ renta.telefono_oculto }}</dd></div>{% endif %}
+      {% if renta.referencia %}<div><dt>Seña</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
     <div><dt>Rentado</dt><dd>{{ renta.entrada_en|date:"d/m/Y H:i" }}</dd></div>
     {% if renta.estado == 'CERRADA' %}
       <div><dt>Liberado</dt><dd>{{ renta.salida_en|date:"d/m/Y H:i" }}</dd></div>

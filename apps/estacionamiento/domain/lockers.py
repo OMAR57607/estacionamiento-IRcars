@@ -24,11 +24,12 @@ tope diario— con la regla que fijó el dueño, **hora o fracción**:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from .exceptions import ErrorConfiguracion
+from .exceptions import ErrorConfiguracion, NombreDePilaNoValido, TelefonoNoValido
 from .tarifas import Cotizacion, ParametrosTarifa, cotizar, minutos_transcurridos
 
 # --- Acomodo físico ----------------------------------------------------------
@@ -51,6 +52,113 @@ CUOTA_HORA_INICIAL = Decimal("10.00")
 TOPE_DIARIO_INICIAL = Decimal("25.00")
 # Hora o fracción: el bloque de cobro es la hora completa.
 FRACCION_MINUTOS = 60
+
+
+# --- Nombre de pila -----------------------------------------------------------
+#
+# Solo el nombre de pila, para llamar al cliente al recoger: «Laura», «José
+# Luis», «Ana-María». Sin apellidos a propósito: es el mínimo dato personal que
+# sirve para el fin, y un nombre completo junto a una hora de entrada ya
+# identifica a alguien. Por eso se rechazan números y signos —una placa o un
+# teléfono capturados aquí serían otro dato, que tiene su propio campo— y se
+# acota el largo a lo que ocupa un nombre, no un nombre con apellidos.
+
+MAXIMO_NOMBRE_DE_PILA = 30
+
+# Letras de cualquier alfabeto (con acentos y ñ), separadas por un espacio,
+# guion o apóstrofo: «José Luis», «Ana-María», «D'Angelo».
+_NOMBRE_DE_PILA = re.compile(r"[^\W\d_]+(?:[ '\-][^\W\d_]+)*")
+
+
+def normalizar_nombre_de_pila(texto: str | None) -> str:
+    """
+    El nombre de pila listo para guardarse, o cadena vacía si no se capturó.
+
+    Quita espacios de sobra y valida la forma. Lanza `NombreDePilaNoValido`
+    con un mensaje que el operador puede leer.
+    """
+    nombre = " ".join((texto or "").split())
+    if not nombre:
+        return ""
+    if len(nombre) > MAXIMO_NOMBRE_DE_PILA:
+        raise NombreDePilaNoValido(
+            f"El nombre de pila no debe pasar de {MAXIMO_NOMBRE_DE_PILA} caracteres: "
+            "anote solo el nombre, sin apellidos."
+        )
+    if not _NOMBRE_DE_PILA.fullmatch(nombre):
+        raise NombreDePilaNoValido(
+            "El nombre de pila solo lleva letras: la placa u otra seña va en su "
+            "propio campo."
+        )
+    return nombre
+
+
+# --- Teléfono ----------------------------------------------------------------
+#
+# Número nacional de 10 dígitos, para localizar al cliente si no regresa por
+# sus cosas. Se acepta como se dicta —con espacios, guiones, paréntesis o la
+# clave de país +52— y se guarda solo en dígitos, como el de las pensiones.
+
+DIGITOS_TELEFONO = 10
+_CLAVE_PAIS = "52"
+
+
+def normalizar_telefono(texto: str | None) -> str:
+    """
+    Los 10 dígitos del teléfono, o cadena vacía si no se capturó.
+
+    Lanza `TelefonoNoValido` si lo capturado no es un número de 10 dígitos
+    (con o sin la clave de país).
+    """
+    crudo = (texto or "").strip()
+    if not crudo:
+        return ""
+    if any(c.isalpha() for c in crudo):
+        raise TelefonoNoValido("El teléfono solo lleva números: anote los 10 dígitos.")
+    digitos = "".join(c for c in crudo if c.isdigit())
+    if len(digitos) == DIGITOS_TELEFONO + len(_CLAVE_PAIS) and digitos.startswith(_CLAVE_PAIS):
+        digitos = digitos[len(_CLAVE_PAIS):]
+    if len(digitos) != DIGITOS_TELEFONO:
+        raise TelefonoNoValido(
+            f"El teléfono debe tener {DIGITOS_TELEFONO} dígitos; se capturaron {len(digitos)}."
+        )
+    return digitos
+
+
+def datos_del_cliente(nombre: str | None, telefono: str | None) -> tuple[str, str]:
+    """
+    Nombre de pila y teléfono, normalizados y **obligatorios** para rentar.
+
+    Es la regla del dueño: no se entrega un locker sin saber a quién llamar si
+    no regresa. Vive aquí, y no solo en el formulario, porque cualquier
+    entrada al caso de uso debe cumplirla.
+    """
+    nombre = normalizar_nombre_de_pila(nombre)
+    if not nombre:
+        raise NombreDePilaNoValido("Anote el nombre de pila del cliente: es obligatorio para rentar.")
+    telefono = normalizar_telefono(telefono)
+    if not telefono:
+        raise TelefonoNoValido(
+            f"Anote el teléfono del cliente ({DIGITOS_TELEFONO} dígitos): es obligatorio para rentar."
+        )
+    return nombre, telefono
+
+
+def telefono_legible(telefono: str) -> str:
+    """«5512345678» → «55 1234 5678», como se dicta. Lo demás, sin tocar."""
+    if len(telefono) == DIGITOS_TELEFONO and telefono.isdigit():
+        return f"{telefono[:2]} {telefono[2:6]} {telefono[6:]}"
+    return telefono
+
+
+def telefono_oculto(telefono: str) -> str:
+    """
+    Solo los últimos cuatro dígitos, para lo que puede ver o llevarse el
+    cliente —el comprobante—: basta para confirmar que es el suyo.
+    """
+    if not telefono:
+        return ""
+    return "•• •••• " + telefono[-4:]
 
 
 def posicion(numero: int, columnas: int = COLUMNAS) -> tuple[int, int]:

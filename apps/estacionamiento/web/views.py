@@ -241,19 +241,7 @@ def caja(request):
     antes eran un error —entrada de una placa que ya está dentro, cobro de una
     que no— se resuelven ofreciendo lo que el operador seguramente quería.
     """
-    contexto = _contexto_base(request)
-    contexto["seccion"] = "caja"
-    contexto.update(
-        {
-            "form_captura": CapturaForm(),
-            "form_cobro": None,
-            "cotizacion": None,
-            "folio_cotizado": None,
-            # Resultado del último cobro, de lectura única: se muestra una vez
-            # tras la redirección y desaparece al recargar.
-            "resultado": request.session.pop(CLAVE_RESULTADO_COBRO, None),
-        }
-    )
+    contexto = contexto_caja(request)
 
     if request.method == "POST":
         accion = request.POST.get("accion")
@@ -284,12 +272,47 @@ CLAVE_RESULTADO_COBRO = "caja_resultado_cobro"
 ATAJOS_DE_PAGO_POR_OMISION = (50, 100, 200, 500)
 
 
+def contexto_caja(request) -> dict:
+    """
+    El contexto de partida de la caja.
+
+    Lo usan la caja y la captura de lockers, que cuando un dato del cliente
+    viene mal vuelve a dibujar la caja con lo capturado en lugar de
+    redirigir y obligar a teclearlo otra vez.
+    """
+    contexto = _contexto_base(request)
+    contexto["seccion"] = "caja"
+    contexto.update(
+        {
+            "form_captura": CapturaForm(),
+            "form_cobro": None,
+            "cotizacion": None,
+            "folio_cotizado": None,
+            # Resultado del último cobro, de lectura única: se muestra una vez
+            # tras la redirección y desaparece al recargar.
+            "resultado": request.session.pop(CLAVE_RESULTADO_COBRO, None),
+        }
+    )
+    return contexto
+
+
+def pintar_caja(request, contexto, status: int = 200):
+    """Punto de entrada público a `_pintar_caja` para otras vistas."""
+    return _pintar_caja(request, contexto, status=status)
+
+
 def _pintar_caja(request, contexto, status: int = 200):
     """Completa lo que toda versión de la caja muestra y la dibuja."""
     contexto.setdefault("patio", services.folios_en_patio())
     contexto.setdefault("ocupacion", services.consultar_ocupacion())
     contexto.setdefault("lockers", _resumen_lockers())
-    contexto.setdefault("form_locker", CapturaLockerForm(auto_id="locker_%s"))
+    if "form_locker" not in contexto:
+        lockers = contexto["lockers"] or {}
+        contexto["form_locker"] = CapturaLockerForm(
+            opciones=lockers.get("opciones", []),
+            initial={"numero": lockers.get("sugerido")},
+            auto_id="locker_%s",
+        )
     _marcar_frecuentes(contexto["patio"])
     return render(request, "estacionamiento/caja.html", contexto, status=status)
 
@@ -303,7 +326,7 @@ def _resumen_lockers() -> dict | None:
     falla, se dibuja sin la tarjeta en lugar de quedarse sin pantalla.
     """
     try:
-        return {**services_lockers.resumen(), "rentas": services_lockers.en_uso()}
+        return services_lockers.para_caja()
     except DatabaseError:
         logger.warning("No se pudo resumir el estado de los lockers.", exc_info=True)
         return None

@@ -123,3 +123,107 @@ class TestReglaEnPalabras:
         frases = " ".join(reglas.en_palabras(PRECIO))
         assert "hora o fracción" in frases
         assert "en proporción" not in frases
+
+
+class TestNombreDePila:
+    """
+    Solo el nombre de pila: letras, sin números ni apellidos de sobra.
+
+    Es el mínimo dato personal que sirve para llamar al cliente; una placa o
+    un teléfono capturados aquí serían otro dato, con su propio campo.
+    """
+
+    @pytest.mark.parametrize(
+        "capturado, guardado",
+        [
+            ("Laura", "Laura"),
+            ("  José   Luis ", "José Luis"),
+            ("Ana-María", "Ana-María"),
+            ("D'Angelo", "D'Angelo"),
+            ("Ñoño", "Ñoño"),
+            ("", ""),
+            (None, ""),
+            ("   ", ""),
+        ],
+    )
+    def test_acepta_y_normaliza(self, capturado, guardado):
+        from apps.estacionamiento.domain.lockers import normalizar_nombre_de_pila
+
+        assert normalizar_nombre_de_pila(capturado) == guardado
+
+    @pytest.mark.parametrize(
+        "capturado",
+        ["ABC123", "Laura 5", "laura@correo", "Ana--María", "-Ana", "Ana.", "x" * 31],
+    )
+    def test_rechaza_lo_que_no_es_un_nombre(self, capturado):
+        from apps.estacionamiento.domain.exceptions import NombreDePilaNoValido
+        from apps.estacionamiento.domain.lockers import normalizar_nombre_de_pila
+
+        with pytest.raises(NombreDePilaNoValido):
+            normalizar_nombre_de_pila(capturado)
+
+
+class TestTelefono:
+    """
+    Teléfono de 10 dígitos (México), para localizar al cliente si no regresa.
+
+    Se guarda solo con dígitos; se muestra completo al personal y oculto en el
+    comprobante, que puede quedar a la vista de cualquiera.
+    """
+
+    @pytest.mark.parametrize(
+        "capturado, guardado",
+        [
+            ("5512345678", "5512345678"),
+            ("55 1234 5678", "5512345678"),
+            ("(55) 1234-5678", "5512345678"),
+            ("+52 55 1234 5678", "5512345678"),
+            ("525512345678", "5512345678"),
+            ("", ""),
+            (None, ""),
+            ("   ", ""),
+        ],
+    )
+    def test_acepta_y_normaliza(self, capturado, guardado):
+        assert dominio.normalizar_telefono(capturado) == guardado
+
+    @pytest.mark.parametrize(
+        "capturado, mensaje",
+        [
+            ("55 1234 567", "se capturaron 9"),
+            ("551234567890", "se capturaron 12"),
+            ("55-CASA-1234", "solo lleva números"),
+        ],
+    )
+    def test_rechaza_lo_que_no_es_un_telefono(self, capturado, mensaje):
+        from apps.estacionamiento.domain.exceptions import TelefonoNoValido
+
+        with pytest.raises(TelefonoNoValido, match=mensaje):
+            dominio.normalizar_telefono(capturado)
+
+    def test_se_muestra_legible_y_oculto(self):
+        assert dominio.telefono_legible("5512345678") == "55 1234 5678"
+        assert dominio.telefono_oculto("5512345678") == "•• •••• 5678"
+        assert dominio.telefono_legible("") == ""
+        assert dominio.telefono_oculto("") == ""
+
+
+class TestDatosDelCliente:
+    """Para rentar, nombre de pila y teléfono son obligatorios."""
+
+    def test_devuelve_ambos_normalizados(self):
+        assert dominio.datos_del_cliente(" Laura ", "55 1234 5678") == ("Laura", "5512345678")
+
+    @pytest.mark.parametrize(
+        "nombre, telefono, excepcion",
+        [
+            ("", "5512345678", "NombreDePilaNoValido"),
+            ("Laura", "", "TelefonoNoValido"),
+            ("", "", "NombreDePilaNoValido"),
+        ],
+    )
+    def test_exige_ambos(self, nombre, telefono, excepcion):
+        from apps.estacionamiento.domain import exceptions
+
+        with pytest.raises(getattr(exceptions, excepcion), match="obligatorio"):
+            dominio.datos_del_cliente(nombre, telefono)

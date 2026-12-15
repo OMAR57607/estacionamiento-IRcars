@@ -29,6 +29,7 @@ from django.db import models
 from django.utils import timezone
 
 from .domain.tarifas import ParametrosTarifa
+from .domain import lockers as lockers_dominio
 
 
 class TipoCajon(models.TextChoices):
@@ -1174,8 +1175,12 @@ class RentaLocker(models.Model):
     copia sus parámetros, para que el importe se explique solo aunque el
     precio cambie después.
 
-    `referencia` es lo que el operador anota para reconocer al cliente al
-    recoger (un nombre, una placa). Es opcional y no sale de la caja.
+    Del cliente se anotan, obligatorios al rentar, el nombre de pila —para
+    llamarlo— y un teléfono de 10 dígitos —para localizarlo si no regresa—.
+    La regla vive en el dominio (`domain/lockers.datos_del_cliente`); en la
+    base quedan en blanco por omisión solo para las rentas anteriores a ella.
+    `referencia` (placa u otra seña) ya no se captura: se conserva para esas
+    rentas. Ninguno de estos datos sale de la caja ni va a la bitácora.
     """
 
     uuid = models.UUIDField(
@@ -1190,11 +1195,25 @@ class RentaLocker(models.Model):
         related_name="rentas",
         verbose_name="precio",
     )
+    nombre = models.CharField(
+        "nombre de pila",
+        max_length=30,
+        blank=True,
+        default="",
+        help_text="Solo el nombre, sin apellidos, para llamar al cliente al recoger.",
+    )
+    telefono = models.CharField(
+        "teléfono",
+        max_length=10,
+        blank=True,
+        default="",
+        help_text="10 dígitos, para localizar al cliente si no regresa.",
+    )
     referencia = models.CharField(
         "referencia del cliente",
         max_length=60,
         blank=True,
-        help_text="Nombre o placa para reconocer al cliente al recoger.",
+        help_text="Placa u otra seña. Ya no se captura; se conserva en rentas anteriores.",
     )
     estado = models.CharField(
         "estado", max_length=10, choices=EstadoRenta.choices, default=EstadoRenta.ABIERTA
@@ -1305,3 +1324,13 @@ class RentaLocker(models.Model):
     def codigo(self) -> str:
         """Código corto que se le dicta o enseña al cliente."""
         return str(self.uuid)[:8].upper()
+
+    @property
+    def telefono_legible(self) -> str:
+        """El teléfono completo, como se dicta. Solo para pantallas con sesión."""
+        return lockers_dominio.telefono_legible(self.telefono)
+
+    @property
+    def telefono_oculto(self) -> str:
+        """Los últimos cuatro dígitos, para el comprobante que ve el cliente."""
+        return lockers_dominio.telefono_oculto(self.telefono)

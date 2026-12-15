@@ -6,9 +6,9 @@ bloqueos, adscripción al turno, bitácora— y las cuentas las hace
 `domain/lockers.py`, que a su vez delega en el motor de tarifas. Las vistas no
 deciden nada de esto.
 
-Lo que no se escribe en la bitácora: la referencia del cliente. Puede ser un
-nombre, y la bitácora la leen más personas, durante más tiempo, que la
-pantalla de la caja. Para trazar basta el número de locker y el código de la
+Lo que no se escribe en la bitácora: el nombre de pila, el teléfono ni la
+referencia del cliente. Son datos personales, y la bitácora la leen más personas, durante
+más tiempo, que la pantalla de la caja. Para trazar basta el número de locker y el código de la
 renta.
 """
 from __future__ import annotations
@@ -158,6 +158,7 @@ def en_uso(ahora: datetime | None = None) -> list[dict]:
     return [
         {
             "numero": renta.locker.numero,
+            "nombre": renta.nombre,
             "referencia": renta.referencia,
             "entrada_en": renta.entrada_en,
             "minutos": dominio.minutos_transcurridos(renta.entrada_en, ahora),
@@ -165,6 +166,52 @@ def en_uso(ahora: datetime | None = None) -> list[dict]:
         }
         for renta in rentas
     ]
+
+
+def para_caja(ahora: datetime | None = None) -> dict:
+    """
+    Todo lo que la tarjeta de lockers de la caja necesita, en dos consultas.
+
+    * Los conteos («N en uso · N libres»).
+    * Las rentas abiertas, para «Lockers en uso».
+    * Las opciones del selector de número —todos los lockers que existen, con
+      su situación— y el número sugerido: el primer locker libre. El operador
+      puede elegir otro; la sugerencia ahorra teclear en el caso común.
+    """
+    filas = tablero(ahora)
+    cuenta = conteos(filas)
+    rentas = [
+        {
+            "numero": fila["locker"].numero,
+            "nombre": fila["renta"].nombre,
+            "referencia": fila["renta"].referencia,
+            "entrada_en": fila["renta"].entrada_en,
+            "minutos": fila["minutos"],
+            "uuid": fila["renta"].uuid,
+        }
+        for fila in filas
+        if fila["renta"] is not None
+    ]
+    libres = [fila["locker"].numero for fila in filas if fila["estado"] == "libre"]
+    return {
+        "en_uso": cuenta["ocupado"],
+        "libres": cuenta["libre"],
+        "total": cuenta["total"],
+        "rentas": rentas,
+        "opciones": [(fila["locker"].numero, _etiqueta(fila)) for fila in filas],
+        "sugerido": libres[0] if libres else None,
+    }
+
+
+def _etiqueta(fila: dict) -> str:
+    """Cómo se lee un locker en el selector: número y situación."""
+    numero = fila["locker"].numero
+    if fila["estado"] == "libre":
+        return f"{numero} · Libre"
+    if fila["estado"] == "fuera":
+        return f"{numero} · Fuera de servicio"
+    nombre = fila["renta"].nombre
+    return f"{numero} · En uso" + (f" · {nombre}" if nombre else "")
 
 
 def resumen() -> dict:
@@ -191,6 +238,8 @@ def resumen() -> dict:
 def rentar(
     *,
     numero: int,
+    nombre: str,
+    telefono: str,
     referencia: str = "",
     operador=None,
     momento: datetime | None = None,
@@ -200,6 +249,10 @@ def rentar(
 
     Se cobra al recoger, por el tiempo real, igual que un boleto. Por eso no
     exige turno: la renta no mueve efectivo hasta que se cobra.
+
+    Exige el nombre de pila y el teléfono del cliente: no se entrega un
+    locker sin saber a quién llamar si no regresa. `referencia` ya no se
+    captura en pantalla; se acepta por compatibilidad.
     """
     momento = momento or timezone.now()
     referencia = (referencia or "").strip()[:MAXIMO_REFERENCIA]
@@ -211,6 +264,11 @@ def rentar(
         raise LockerNoDisponible(
             f"El locker {numero} está fuera de servicio. Elija otro."
         )
+    # Después de saber que el locker existe y sirve: si no, el aviso útil es
+    # ese y no el de un dato del cliente. Se valida aquí y no solo en el
+    # formulario: la API o un script también llegan a este caso de uso, y la
+    # regla del dato es del dominio.
+    nombre, telefono = dominio.datos_del_cliente(nombre, telefono)
     tarifa = tarifa_vigente()
 
     try:
@@ -221,6 +279,8 @@ def rentar(
             renta = RentaLocker.objects.create(
                 locker=locker,
                 tarifa=tarifa,
+                nombre=nombre,
+                telefono=telefono,
                 referencia=referencia,
                 entrada_en=momento,
                 operador_entrada=operador,

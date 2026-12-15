@@ -33,7 +33,7 @@ from .forms import (
     PrecioLockerForm,
     RentaLockerForm,
 )
-from .views import _atajos_para, _contexto_base, solo_administrativo
+from .views import _atajos_para, _contexto_base, contexto_caja, pintar_caja, solo_administrativo
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,21 @@ def detalle(request, numero: int):
     return render(request, "estacionamiento/lockers/detalle.html", contexto)
 
 
-def _entregar(request, numero: int, referencia: str, *, si_falla):
+def _primer_error(form, por_omision: str) -> str:
+    """
+    El primer error del formulario, en el orden de sus campos.
+
+    La captura vuelve a la caja con un mensaje y no dibuja el formulario con
+    errores, así que el mensaje debe decir cuál campo falló y por qué.
+    """
+    for campo in form.fields:
+        errores = form.errors.get(campo)
+        if errores:
+            return errores[0]
+    return por_omision
+
+
+def _entregar(request, numero: int, datos: dict, *, si_falla):
     """
     Entrega el locker y lleva al comprobante; si no se puede, a `si_falla`.
 
@@ -135,7 +149,10 @@ def _entregar(request, numero: int, referencia: str, *, si_falla):
     """
     try:
         renta = services_lockers.rentar(
-            numero=numero, referencia=referencia, operador=request.user
+            numero=numero,
+            nombre=datos.get("nombre", ""),
+            telefono=datos.get("telefono", ""),
+            operador=request.user,
         )
     except ErrorDominio as exc:
         messages.error(request, str(exc))
@@ -152,12 +169,12 @@ def _entregar(request, numero: int, referencia: str, *, si_falla):
 def rentar(request, numero: int):
     form = RentaLockerForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Revise la referencia capturada.")
+        messages.error(request, _primer_error(form, "Revise los datos del cliente."))
         return redirect("web:locker", numero=numero)
     return _entregar(
         request,
         numero,
-        form.cleaned_data["referencia"],
+        form.cleaned_data,
         si_falla=redirect("web:locker", numero=numero),
     )
 
@@ -166,13 +183,15 @@ def rentar(request, numero: int):
 @require_POST
 def captura(request):
     """
-    Rentar o cobrar un locker desde la caja, tecleando su número.
+    Rentar o cobrar un locker desde la caja, eligiendo su número.
 
     La misma lógica que la captura de placa: un campo, dos botones, y el
     servidor decide según el estado del locker. Lo que antes sería un error
     se resuelve ofreciendo lo que el operador seguramente quería:
 
-    * «Rentar» un locker libre lo entrega y lleva al comprobante.
+    * «Rentar» un locker libre exige nombre de pila y teléfono; si falta o
+      viene mal alguno, la caja se vuelve a dibujar con lo capturado y el
+      error junto al campo. Con ambos, lo entrega y lleva al comprobante.
     * «Rentar» uno en uso no lo renta otra vez: casi siempre es el cliente que
       lo devuelve, así que se abre su cobro.
     * «Cobrar» uno en uso abre su cobro, con el importe de este instante.
@@ -182,10 +201,13 @@ def captura(request):
     informar el importe y cerrar la renta siguen siendo dos pasos.
     """
     volver = redirect("web:caja")
-    form = CapturaLockerForm(request.POST, auto_id="locker_%s")
+    form = CapturaLockerForm(
+        request.POST,
+        opciones=services_lockers.para_caja()["opciones"],
+        auto_id="locker_%s",
+    )
     if not form.is_valid():
-        errores = form.errors.get("numero") or form.errors.get("referencia")
-        messages.error(request, errores[0] if errores else "Revise la captura del locker.")
+        messages.error(request, _primer_error(form, "Revise la captura del locker."))
         return volver
 
     numero = form.cleaned_data["numero"]
@@ -203,9 +225,14 @@ def captura(request):
 
     if accion == "rentar":
         if renta is None:
-            return _entregar(
-                request, numero, form.cleaned_data["referencia"], si_falla=volver
-            )
+            if locker.activo and not form.exigir_datos_del_cliente():
+                # Se vuelve a dibujar la caja con lo capturado y el error junto
+                # al campo: redirigir obligaría a teclear todo otra vez por un
+                # dígito de más en el teléfono.
+                contexto = contexto_caja(request)
+                contexto["form_locker"] = form
+                return pintar_caja(request, contexto, status=400)
+            return _entregar(request, numero, form.cleaned_data, si_falla=volver)
         messages.info(
             request,
             f"El locker {numero} está en uso desde las "

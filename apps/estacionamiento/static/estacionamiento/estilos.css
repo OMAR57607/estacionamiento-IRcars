@@ -557,7 +557,17 @@ label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.25
   box-shadow: var(--halo-foco);
 }
 
-select.campo { appearance: none; background-image: none; }
+/* Se quita la apariencia nativa para igualar los demás campos, pero se dibuja
+   una flecha: sin ella, el selector de locker parece un texto fijo y el
+   operador no sabe que puede corregir el número sugerido. */
+select.campo {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239da3ae' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  cursor: pointer;
+}
 
 .ayuda { font-size: 0.82rem; color: var(--tinta-suave); margin-top: 0.3rem; }
 
@@ -1580,10 +1590,11 @@ body.acceso .contenido { max-width: none; padding: 0; }
 .lockers-caja .secundario { color: var(--tinta-suave); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .lockers-caja .enlace-discreto { color: var(--acento); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .lockers-caja h3 { font-size: 1rem; margin-bottom: var(--e-2); }
-.campos-locker { display: grid; grid-template-columns: 10rem 1fr; gap: var(--e-3); margin-top: var(--e-3); }
+.campos-locker { display: grid; grid-template-columns: 12rem 1fr 1fr; gap: var(--e-3); margin-top: var(--e-3); }
 .campos-locker > * { min-width: 0; }
 .referencia-locker { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 0.95rem; font-weight: 600; letter-spacing: 0; color: var(--tinta); margin-left: 0.5rem; }
-@media (max-width: 420px) {
+.referencia-locker.nombre-locker + .referencia-locker { font-weight: 400; color: var(--tinta-suave); }
+@media (max-width: 560px) {
   .campos-locker { grid-template-columns: 1fr; }
 }
 @media (hover: hover) {
