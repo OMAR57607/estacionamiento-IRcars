@@ -359,7 +359,9 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 docker compose up --build
 ```
 
-En otra terminal, siembre los datos iniciales y cree su usuario administrador:
+En otra terminal, siembre los datos iniciales y cree su usuario administrador
+(`sembrar_demo` solo corre con `DJANGO_DEBUG=True`, el valor de `.env.example`,
+porque crea un usuario con contraseña conocida):
 
 ```bash
 docker compose exec web python manage.py sembrar_demo
@@ -493,7 +495,7 @@ Cada movimiento queda atribuido al operador que lo ejecutó.
 | `POST` | `/api/v1/folios/{uuid}/cancelar/` | Cancelación con motivo documentado |
 | `GET` | `/api/v1/ocupacion/` | Disponibilidad por tipo de cajón |
 | `GET` | `/api/v1/cajones/` | Inventario de cajones |
-| `*` | `/api/v1/tarifas/` | Cuadro tarifario (solo personal administrativo) |
+| `GET`, `POST` | `/api/v1/tarifas/` | Cuadro tarifario (solo personal administrativo). Un precio no se edita ni se borra: `POST` pone uno nuevo en vigencia y desactiva el anterior del mismo tipo |
 
 ### Ejemplo: ciclo completo
 

@@ -38,7 +38,6 @@ from .domain.exceptions import ErrorConfiguracion
 from .services import normalizar_placa
 from .domain.metricas import (
     DIAS_SEMANA,
-    Pico,
     distribuir_permanencia,
     hora_pico,
     porcentaje,

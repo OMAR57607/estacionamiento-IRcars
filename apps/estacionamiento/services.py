@@ -395,6 +395,13 @@ def cotizar_folio(folio: Folio, momento: datetime | None = None) -> Cotizacion:
         raise FolioYaCerrado(
             f"El boleto de {folio.placa} ya se cobró el {timezone.localtime(folio.salida_en):%d/%m/%Y %H:%M}."
         )
+    # Un boleto cancelado no se cobra: `registrar_salida` lo rechaza. Cotizarlo
+    # como si siguiera abierto le daba a la API un importe que crecía con el
+    # tiempo para un boleto que ya no debe nada.
+    if folio.estado == EstadoFolio.CANCELADO:
+        raise FolioYaCerrado(
+            f"El boleto de {folio.placa} está cancelado: no hay nada que cobrar."
+        )
     if folio.pension_id:
         # De un pensionado solo se cobra lo que exceda su vigencia.
         return cotizar_salida_pension(folio, momento).cotizacion
