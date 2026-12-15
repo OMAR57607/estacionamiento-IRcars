@@ -939,6 +939,38 @@ class RentaLockerForm(forms.Form):
     )
 
 
+class CapturaLockerForm(RentaLockerForm):
+    """
+    Captura de lockers en la caja: número y, para rentar, la referencia.
+
+    La misma idea que la captura de placa: un campo y dos botones —Rentar y
+    Cobrar—, y el servidor decide según el estado de ese locker. El rango no
+    se fija aquí: lo que existe lo dice el inventario, y un número que no
+    está se responde con el mensaje del servicio.
+    """
+
+    numero = forms.IntegerField(
+        min_value=1,
+        label="Número de locker",
+        error_messages={
+            "required": "Capture el número del locker.",
+            "invalid": "El número de locker debe ser un número entero.",
+            "min_value": "El número de locker empieza en 1.",
+        },
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "inputmode": "numeric",
+                "pattern": "[0-9]*",
+                "autocomplete": "off",
+                "placeholder": "Ej. 12",
+            }
+        ),
+    )
+
+    field_order = ["numero", "referencia"]
+
+
 class CobroLockerForm(forms.Form):
     """
     Cobro de un locker. El importe no viaja: lo recalcula el servicio.

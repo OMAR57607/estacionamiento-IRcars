@@ -99,8 +99,20 @@ al boleto público, a la API ni a la bitácora.
 ## Lockers
 
 Los 28 casilleros de la caseta se rentan por tiempo: **$10 la hora, $25 todo
-el día**. Sección *Lockers* (cabecera en escritorio; *Más* y acceso directo en
-la caja en el teléfono).
+el día**. Se registran **desde la caja, con la misma lógica que los vehículos**:
+se teclea el número del locker (y, si se quiere, el nombre o la placa del
+cliente) y se pulsa *Rentar* o *Cobrar*; el servidor decide según el estado
+del locker. Debajo, *Lockers en uso* lista los rentados con su tiempo y su
+botón de cobro, como *Vehículos dentro*. El mueble completo está en la
+sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
+
+| Captura en la caja | Qué pasa |
+|---|---|
+| *Rentar* un locker libre | Se entrega y se muestra el comprobante, con *Volver a la caja* |
+| *Rentar* uno en uso | No se renta otra vez: casi siempre lo están devolviendo, así que se abre su cobro |
+| *Cobrar* uno en uso | Se abre su cobro con el importe de este instante; la renta se cierra al recibir el efectivo |
+| *Cobrar* uno libre o fuera de servicio | Aviso: no hay renta que cobrar |
+| Número inexistente o inválido | Aviso, sin tocar nada |
 
 | Regla | Cómo se cumple |
 |---|---|

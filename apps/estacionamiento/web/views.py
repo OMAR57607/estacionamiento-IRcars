@@ -52,6 +52,7 @@ from .forms import (
     AjusteCorteForm,
     CancelarFolioForm,
     CapturaForm,
+    CapturaLockerForm,
     CerrarTurnoDeOtroForm,
     CerrarTurnoForm,
     ClaveOperadorForm,
@@ -288,19 +289,21 @@ def _pintar_caja(request, contexto, status: int = 200):
     contexto.setdefault("patio", services.folios_en_patio())
     contexto.setdefault("ocupacion", services.consultar_ocupacion())
     contexto.setdefault("lockers", _resumen_lockers())
+    contexto.setdefault("form_locker", CapturaLockerForm(auto_id="locker_%s"))
     _marcar_frecuentes(contexto["patio"])
     return render(request, "estacionamiento/caja.html", contexto, status=status)
 
 
 def _resumen_lockers() -> dict | None:
     """
-    Lockers libres y en uso, para el acceso directo de la caja.
+    Lockers libres y en uso, y la lista de los rentados, para la caja.
 
-    Es un atajo, no un dato de cobro: si la consulta falla, la caja se dibuja
-    sin él en lugar de quedarse sin pantalla.
+    La caja los registra con la misma lógica que los vehículos —captura y
+    lista de los que están en uso—, pero no depende de ellos: si la consulta
+    falla, se dibuja sin la tarjeta en lugar de quedarse sin pantalla.
     """
     try:
-        return services_lockers.resumen()
+        return {**services_lockers.resumen(), "rentas": services_lockers.en_uso()}
     except DatabaseError:
         logger.warning("No se pudo resumir el estado de los lockers.", exc_info=True)
         return None

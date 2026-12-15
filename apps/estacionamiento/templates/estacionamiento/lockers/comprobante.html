@@ -56,9 +56,13 @@
     precio de todo el día por cada 24 horas.
   </p>
 
+  {% comment %} «Volver a la caja» es el paso siguiente, como «Siguiente vehículo»
+     tras un cobro: la caja es donde se rentan y cobran los lockers. Recibe
+     el foco para que el ciclo siga sin buscar dónde tocar. {% endcomment %}
   <div class="acciones-fila no-imprimir mt">
+    <a class="boton angosto" href="{% url 'web:caja' %}" autofocus>Volver a la caja</a>
     {% if renta.estado == 'ABIERTA' %}
-      <a class="boton angosto" href="{% url 'web:locker' renta.locker.numero %}">Cobrar este locker</a>
+      <a class="boton fantasma angosto" href="{% url 'web:locker' renta.locker.numero %}">Cobrar este locker</a>
     {% endif %}
     <a class="boton fantasma angosto" href="{% url 'web:lockers' %}">Todos los lockers</a>
   </div>

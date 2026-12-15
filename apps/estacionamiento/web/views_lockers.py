@@ -18,6 +18,7 @@ from django.contrib import messages
 from django.contrib.auth import authenticate
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from .. import services_caja, services_lockers
@@ -25,6 +26,7 @@ from ..domain.exceptions import ErrorDominio, LockerNoEncontrado, RentaNoEncontr
 from ..domain.lockers import COLUMNAS
 from ..models import EstadoRenta
 from .forms import (
+    CapturaLockerForm,
     CobroLockerForm,
     ConfirmarClaveForm,
     MotivoConClaveForm,
@@ -123,6 +125,28 @@ def detalle(request, numero: int):
     return render(request, "estacionamiento/lockers/detalle.html", contexto)
 
 
+def _entregar(request, numero: int, referencia: str, *, si_falla):
+    """
+    Entrega el locker y lleva al comprobante; si no se puede, a `si_falla`.
+
+    Una sola implementación para las dos entradas —el detalle del locker y la
+    captura de la caja—: dos copias del mismo caso de uso acabarían con
+    mensajes y redirecciones distintos para la misma operación.
+    """
+    try:
+        renta = services_lockers.rentar(
+            numero=numero, referencia=referencia, operador=request.user
+        )
+    except ErrorDominio as exc:
+        messages.error(request, str(exc))
+        return si_falla
+    messages.success(
+        request, f"Locker {numero} entregado. Se cobra al recoger, por el tiempo usado."
+    )
+    # Redirección tras POST: recargar el comprobante no renta dos veces.
+    return redirect("web:locker_renta", uuid=renta.uuid)
+
+
 @login_required
 @require_POST
 def rentar(request, numero: int):
@@ -130,20 +154,71 @@ def rentar(request, numero: int):
     if not form.is_valid():
         messages.error(request, "Revise la referencia capturada.")
         return redirect("web:locker", numero=numero)
-    try:
-        renta = services_lockers.rentar(
-            numero=numero,
-            referencia=form.cleaned_data["referencia"],
-            operador=request.user,
-        )
-    except ErrorDominio as exc:
-        messages.error(request, str(exc))
-        return redirect("web:locker", numero=numero)
-    messages.success(
-        request, f"Locker {numero} entregado. Se cobra al recoger, por el tiempo usado."
+    return _entregar(
+        request,
+        numero,
+        form.cleaned_data["referencia"],
+        si_falla=redirect("web:locker", numero=numero),
     )
-    # Redirección tras POST: recargar el comprobante no renta dos veces.
-    return redirect("web:locker_renta", uuid=renta.uuid)
+
+
+@login_required
+@require_POST
+def captura(request):
+    """
+    Rentar o cobrar un locker desde la caja, tecleando su número.
+
+    La misma lógica que la captura de placa: un campo, dos botones, y el
+    servidor decide según el estado del locker. Lo que antes sería un error
+    se resuelve ofreciendo lo que el operador seguramente quería:
+
+    * «Rentar» un locker libre lo entrega y lleva al comprobante.
+    * «Rentar» uno en uso no lo renta otra vez: casi siempre es el cliente que
+      lo devuelve, así que se abre su cobro.
+    * «Cobrar» uno en uso abre su cobro, con el importe de este instante.
+    * «Cobrar» uno libre o fuera de servicio avisa que no hay nada que cobrar.
+
+    El cobro se confirma en el detalle del locker, el mismo de la rejilla:
+    informar el importe y cerrar la renta siguen siendo dos pasos.
+    """
+    volver = redirect("web:caja")
+    form = CapturaLockerForm(request.POST, auto_id="locker_%s")
+    if not form.is_valid():
+        errores = form.errors.get("numero") or form.errors.get("referencia")
+        messages.error(request, errores[0] if errores else "Revise la captura del locker.")
+        return volver
+
+    numero = form.cleaned_data["numero"]
+    accion = request.POST.get("accion")
+    if accion not in ("rentar", "cobrar"):
+        messages.error(request, "Acción no reconocida.")
+        return volver
+
+    try:
+        locker = services_lockers.obtener_locker(numero)
+    except LockerNoEncontrado as exc:
+        messages.error(request, str(exc))
+        return volver
+    renta = services_lockers.renta_abierta_de(locker)
+
+    if accion == "rentar":
+        if renta is None:
+            return _entregar(
+                request, numero, form.cleaned_data["referencia"], si_falla=volver
+            )
+        messages.info(
+            request,
+            f"El locker {numero} está en uso desde las "
+            f"{timezone.localtime(renta.entrada_en):%H:%M}. "
+            "Si lo están devolviendo, cobre aquí.",
+        )
+        return redirect("web:locker", numero=numero)
+
+    if renta is None:
+        situacion = "está libre" if locker.activo else "está fuera de servicio"
+        messages.error(request, f"El locker {numero} {situacion}: no hay renta que cobrar.")
+        return volver
+    return redirect("web:locker", numero=numero)
 
 
 @login_required

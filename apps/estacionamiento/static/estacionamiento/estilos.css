@@ -1575,21 +1575,21 @@ body.acceso .contenido { max-width: none; padding: 0; }
 }
 
 /* Acceso directo desde la caja. */
-.acceso-lockers {
-  display: flex;
-  align-items: center;
-  gap: var(--e-3);
-  padding: 0.8rem 1.1rem;
-  color: var(--tinta);
-  text-decoration: none;
+/* Lockers en la caja: captura de número y lista de los rentados, con las
+   mismas piezas que la captura de placa y «Vehículos dentro». */
+.lockers-caja .secundario { color: var(--tinta-suave); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.lockers-caja .enlace-discreto { color: var(--acento); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.lockers-caja h3 { font-size: 1rem; margin-bottom: var(--e-2); }
+.campos-locker { display: grid; grid-template-columns: 10rem 1fr; gap: var(--e-3); margin-top: var(--e-3); }
+.campos-locker > * { min-width: 0; }
+.referencia-locker { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 0.95rem; font-weight: 600; letter-spacing: 0; color: var(--tinta); margin-left: 0.5rem; }
+@media (max-width: 420px) {
+  .campos-locker { grid-template-columns: 1fr; }
 }
-.acceso-lockers .principal { font-weight: 700; }
-.acceso-lockers .secundario { color: var(--tinta-suave); font-size: 0.9rem; font-variant-numeric: tabular-nums; margin-right: auto; }
-.acceso-lockers .flecha { font-size: 1.4rem; color: var(--tinta-suave); }
 @media (hover: hover) {
-  .acceso-lockers:hover { border-color: var(--acento); }
+  .lockers-caja .enlace-discreto:hover { text-decoration: underline; }
 }
 
 @media print {
-  .mueble-lockers, .acceso-lockers { display: none; }
+  .mueble-lockers, .lockers-caja { display: none; }
 }

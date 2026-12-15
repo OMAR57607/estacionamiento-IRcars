@@ -72,6 +72,7 @@ urlpatterns = [
     # propia dirección; la consulta de un locker, por GET.
     path("lockers/", views_lockers.tablero, name="lockers"),
     path("lockers/precio/", views_lockers.precio, name="locker_precio"),
+    path("lockers/captura/", views_lockers.captura, name="locker_captura"),
     path("lockers/<int:numero>/", views_lockers.detalle, name="locker"),
     path("lockers/<int:numero>/rentar/", views_lockers.rentar, name="locker_rentar"),
     path("lockers/<int:numero>/servicio/", views_lockers.servicio, name="locker_servicio"),

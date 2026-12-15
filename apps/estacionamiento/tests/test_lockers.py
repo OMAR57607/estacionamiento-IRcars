@@ -296,3 +296,135 @@ class TestPantallas:
         client.force_login(duena)
         html = client.get(reverse("web:corte", args=[turno.pk])).content.decode()
         assert "Lockers cobrados (1)" in html
+
+
+class TestCapturaEnCaja:
+    """
+    Rentar y cobrar desde la caja tecleando el número, con la misma lógica que
+    la captura de placa: un campo, dos botones, y el servidor decide según el
+    estado del locker.
+    """
+
+    def _capturar(self, client, numero, accion, referencia=""):
+        return client.post(
+            reverse("web:locker_captura"),
+            {"numero": numero, "referencia": referencia, "accion": accion},
+        )
+
+    def test_la_caja_muestra_la_captura_al_cajero(self, client, cajero):
+        client.force_login(cajero)
+        html = client.get(reverse("web:caja")).content.decode()
+        assert reverse("web:locker_captura") in html
+        assert 'name="numero"' in html
+        assert 'value="rentar"' in html and 'value="cobrar"' in html
+
+    def test_rentar_un_libre_lo_entrega(self, client, cajero):
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 12, "rentar", "Laura")
+        renta = RentaLocker.objects.get(locker__numero=12, estado=EstadoRenta.ABIERTA)
+        assert renta.referencia == "Laura"
+        assert renta.operador_entrada == cajero
+        assert respuesta["Location"] == reverse("web:locker_renta", args=[renta.uuid])
+
+    def test_rentar_no_exige_turno(self, client, cajero):
+        client.force_login(cajero)
+        self._capturar(client, 3, "rentar")
+        assert RentaLocker.objects.filter(locker__numero=3).exists()
+
+    def test_rentar_uno_en_uso_abre_su_cobro_sin_rentar_otra_vez(self, client, cajero):
+        sl.rentar(numero=4, operador=cajero)
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 4, "rentar")
+        assert respuesta["Location"] == reverse("web:locker", args=[4])
+        assert RentaLocker.objects.filter(locker__numero=4).count() == 1
+
+    def test_cobrar_uno_en_uso_abre_su_cobro(self, client, cajero, turno):
+        _rentar_hace(30, numero=6, operador=cajero)
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 6, "cobrar")
+        assert respuesta["Location"] == reverse("web:locker", args=[6])
+        detalle = client.get(respuesta["Location"]).content.decode()
+        assert "Cobrar y liberar el locker 6" in detalle
+        # Cobrar solo informa: la renta sigue abierta hasta recibir el pago.
+        assert RentaLocker.objects.get(locker__numero=6).estado == EstadoRenta.ABIERTA
+
+    def test_cobrar_uno_libre_avisa_y_vuelve_a_la_caja(self, client, cajero):
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 9, "cobrar")
+        assert respuesta["Location"] == reverse("web:caja")
+        html = client.get(respuesta["Location"]).content.decode()
+        assert "El locker 9 está libre: no hay renta que cobrar." in html
+
+    def test_cobrar_uno_fuera_de_servicio_lo_dice(self, client, cajero, duena):
+        sl.cambiar_servicio(numero=8, activo=False, operador=duena)
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 8, "cobrar")
+        html = client.get(respuesta["Location"]).content.decode()
+        assert "El locker 8 está fuera de servicio" in html
+
+    def test_rentar_uno_fuera_de_servicio_no_lo_entrega(self, client, cajero, duena):
+        sl.cambiar_servicio(numero=8, activo=False, operador=duena)
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 8, "rentar")
+        assert respuesta["Location"] == reverse("web:caja")
+        assert not RentaLocker.objects.filter(locker__numero=8).exists()
+
+    @pytest.mark.parametrize("numero", ["", "0", "-3", "doce", "1.5"])
+    def test_un_numero_invalido_no_renta_nada(self, client, cajero, numero):
+        client.force_login(cajero)
+        respuesta = self._capturar(client, numero, "rentar")
+        assert respuesta["Location"] == reverse("web:caja")
+        assert not RentaLocker.objects.exists()
+
+    def test_un_numero_que_no_existe_lo_dice(self, client, cajero):
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 99, "rentar")
+        html = client.get(respuesta["Location"]).content.decode()
+        assert "No existe el locker 99." in html
+        assert not RentaLocker.objects.exists()
+
+    def test_una_accion_desconocida_no_hace_nada(self, client, cajero):
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 5, "cancelar")
+        assert respuesta["Location"] == reverse("web:caja")
+        assert not RentaLocker.objects.exists()
+
+    def test_exige_sesion_y_post(self, client, cajero):
+        assert self._capturar(client, 5, "rentar").status_code == 302
+        assert not RentaLocker.objects.exists()
+        client.force_login(cajero)
+        assert client.get(reverse("web:locker_captura")).status_code == 405
+
+    def test_la_lista_de_la_caja_muestra_los_rentados(self, client, cajero):
+        sl.rentar(numero=15, referencia="Pedro", operador=cajero)
+        sl.rentar(numero=2, operador=cajero)
+        client.force_login(cajero)
+        html = client.get(reverse("web:caja")).content.decode()
+        assert "Lockers en uso (2)" in html
+        assert "Pedro" in html
+        # En orden de número, como el mueble.
+        assert html.index(reverse("web:locker", args=[2])) < html.index(
+            reverse("web:locker", args=[15])
+        )
+
+    def test_la_referencia_se_escapa_en_la_lista(self, client, cajero):
+        sl.rentar(numero=1, referencia="<b>x</b>", operador=cajero)
+        client.force_login(cajero)
+        html = client.get(reverse("web:caja")).content.decode()
+        assert "<b>x</b>" not in html
+        assert "&lt;b&gt;x&lt;/b&gt;" in html
+
+    def test_en_uso_lista_solo_las_abiertas_en_orden(self, cajero, turno):
+        sl.rentar(numero=20, operador=cajero)
+        sl.cobrar(uuid=_rentar_hace(30, numero=5, operador=cajero).uuid, pago_recibido=None, operador=cajero)
+        sl.rentar(numero=3, referencia="Ana", operador=cajero)
+        filas = sl.en_uso()
+        assert [f["numero"] for f in filas] == [3, 20]
+        assert filas[0]["referencia"] == "Ana"
+
+    def test_el_comprobante_regresa_a_la_caja(self, client, cajero):
+        client.force_login(cajero)
+        respuesta = self._capturar(client, 11, "rentar")
+        html = client.get(respuesta["Location"]).content.decode()
+        assert reverse("web:caja") in html
+        assert "Volver a la caja" in html

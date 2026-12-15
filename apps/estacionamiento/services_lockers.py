@@ -141,6 +141,32 @@ def conteos(filas: list[dict]) -> dict:
     return resultado
 
 
+def en_uso(ahora: datetime | None = None) -> list[dict]:
+    """
+    Los lockers rentados ahora mismo, en orden de número, con su tiempo.
+
+    Es la lista que la caja enseña bajo la captura, como «Vehículos dentro»:
+    una consulta, sin cotizar fila por fila —el importe se calcula al cobrar,
+    que es cuando importa—.
+    """
+    ahora = ahora or timezone.now()
+    rentas = (
+        RentaLocker.objects.select_related("locker")
+        .filter(estado=EstadoRenta.ABIERTA)
+        .order_by("locker__numero")
+    )
+    return [
+        {
+            "numero": renta.locker.numero,
+            "referencia": renta.referencia,
+            "entrada_en": renta.entrada_en,
+            "minutos": dominio.minutos_transcurridos(renta.entrada_en, ahora),
+            "uuid": renta.uuid,
+        }
+        for renta in rentas
+    ]
+
+
 def resumen() -> dict:
     """
     Cuántos lockers hay en uso y cuántos libres, en dos conteos.
