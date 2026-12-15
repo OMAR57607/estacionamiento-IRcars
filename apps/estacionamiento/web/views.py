@@ -1771,7 +1771,6 @@ def _listado_de_operadores() -> list[dict]:
             {
                 "objeto": usuario,
                 "turno_abierto": services.obtener_turno_abierto(usuario),
-                "es_uno_mismo": False,
             }
         )
     return filas
@@ -1882,6 +1881,17 @@ def _guardar_datos_operador(request, objetivo):
 
 
 def _restablecer_clave_operador(request, objetivo):
+    # La propia se cambia en «Cambiar contraseña», que pide la actual. Aquí no
+    # se pide, así que permitirlo sobre uno mismo dejaría que una sesión
+    # olvidada abierta bastara para quedarse con la cuenta. Además, cambiar
+    # la contraseña invalida la sesión en curso: el operador acababa fuera
+    # de la aplicación sin entender por qué.
+    if objetivo.pk == request.user.pk:
+        raise ErrorDeGobierno(
+            "Su propia contraseña se cambia en «Cambiar contraseña», que pide "
+            "la actual. Esta ficha es para restablecer la de otra persona."
+        )
+
     form = ClaveOperadorForm(request.POST)
     if not form.is_valid():
         for errores in form.errors.values():
@@ -1908,7 +1918,14 @@ def _restablecer_clave_operador(request, objetivo):
 
 
 def _cambiar_estado_operador(request, objetivo):
-    activar = request.POST.get("activo") == "1"
+    # Solo dos valores tienen sentido. Antes, cualquier otro —o ninguno—
+    # contaba como «desactivar»: un formulario incompleto dejaba a alguien
+    # sin acceso sin que nadie lo hubiera pedido.
+    valor = request.POST.get("activo")
+    if valor not in ("0", "1"):
+        messages.error(request, "Acción no reconocida.")
+        return redirect("web:operador", pk=objetivo.pk)
+    activar = valor == "1"
 
     if not activar:
         if objetivo.pk == request.user.pk:
