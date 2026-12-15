@@ -37,6 +37,7 @@
     <h2>Cobrar locker {{ locker.numero }} <span class="pildora por-vencer">En uso</span></h2>
     <dl class="pares">
       {% if renta.nombre %}<div><dt>Nombre</dt><dd>{{ renta.nombre }}</dd></div>{% endif %}
+      {% if renta.telefono %}<div><dt>Teléfono</dt><dd><a href="tel:{{ renta.telefono }}">{{ renta.telefono_legible }}</a></dd></div>{% endif %}
       {% if renta.referencia %}<div><dt>Seña</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
       <div><dt>Código</dt><dd>{{ renta.codigo }}</dd></div>
       <div><dt>Rentado</dt><dd>{{ renta.entrada_en|date:"d/m/Y H:i" }}</dd></div>
@@ -109,16 +110,13 @@
       </p>
       <form method="post" action="{% url 'web:locker_rentar' locker.numero %}" class="pila">
         {% csrf_token %}
+        {% for campo in form_renta %}
         <div>
-          <label for="{{ form_renta.nombre.id_for_label }}">{{ form_renta.nombre.label }}</label>
-          {{ form_renta.nombre }}
-          <p class="ayuda">{{ form_renta.nombre.help_text }}</p>
+          <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+          {{ campo }}
+          <p class="ayuda">{{ campo.help_text }}</p>
         </div>
-        <div>
-          <label for="{{ form_renta.referencia.id_for_label }}">{{ form_renta.referencia.label }}</label>
-          {{ form_renta.referencia }}
-          <p class="ayuda">{{ form_renta.referencia.help_text }}</p>
-        </div>
+        {% endfor %}
         <button type="submit" class="boton alto">Entregar el locker {{ locker.numero }}</button>
       </form>
     {% else %}

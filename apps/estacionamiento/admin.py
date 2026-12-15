@@ -127,4 +127,4 @@ class TarifaLockerAdmin(_SoloLectura):
 class RentaLockerAdmin(_SoloLectura):
     list_display = ("uuid", "locker", "estado", "entrada_en", "salida_en", "importe", "turno")
     list_filter = ("estado",)
-    search_fields = ("uuid", "nombre", "referencia")
+    search_fields = ("uuid", "nombre", "telefono", "referencia")

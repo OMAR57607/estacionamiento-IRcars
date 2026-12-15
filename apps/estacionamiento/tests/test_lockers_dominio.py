@@ -161,3 +161,69 @@ class TestNombreDePila:
 
         with pytest.raises(NombreDePilaNoValido):
             normalizar_nombre_de_pila(capturado)
+
+
+class TestTelefono:
+    """
+    Teléfono de 10 dígitos (México), para localizar al cliente si no regresa.
+
+    Se guarda solo con dígitos; se muestra completo al personal y oculto en el
+    comprobante, que puede quedar a la vista de cualquiera.
+    """
+
+    @pytest.mark.parametrize(
+        "capturado, guardado",
+        [
+            ("5512345678", "5512345678"),
+            ("55 1234 5678", "5512345678"),
+            ("(55) 1234-5678", "5512345678"),
+            ("+52 55 1234 5678", "5512345678"),
+            ("525512345678", "5512345678"),
+            ("", ""),
+            (None, ""),
+            ("   ", ""),
+        ],
+    )
+    def test_acepta_y_normaliza(self, capturado, guardado):
+        assert dominio.normalizar_telefono(capturado) == guardado
+
+    @pytest.mark.parametrize(
+        "capturado, mensaje",
+        [
+            ("55 1234 567", "se capturaron 9"),
+            ("551234567890", "se capturaron 12"),
+            ("55-CASA-1234", "solo lleva números"),
+        ],
+    )
+    def test_rechaza_lo_que_no_es_un_telefono(self, capturado, mensaje):
+        from apps.estacionamiento.domain.exceptions import TelefonoNoValido
+
+        with pytest.raises(TelefonoNoValido, match=mensaje):
+            dominio.normalizar_telefono(capturado)
+
+    def test_se_muestra_legible_y_oculto(self):
+        assert dominio.telefono_legible("5512345678") == "55 1234 5678"
+        assert dominio.telefono_oculto("5512345678") == "•• •••• 5678"
+        assert dominio.telefono_legible("") == ""
+        assert dominio.telefono_oculto("") == ""
+
+
+class TestDatosDelCliente:
+    """Para rentar, nombre de pila y teléfono son obligatorios."""
+
+    def test_devuelve_ambos_normalizados(self):
+        assert dominio.datos_del_cliente(" Laura ", "55 1234 5678") == ("Laura", "5512345678")
+
+    @pytest.mark.parametrize(
+        "nombre, telefono, excepcion",
+        [
+            ("", "5512345678", "NombreDePilaNoValido"),
+            ("Laura", "", "TelefonoNoValido"),
+            ("", "", "NombreDePilaNoValido"),
+        ],
+    )
+    def test_exige_ambos(self, nombre, telefono, excepcion):
+        from apps.estacionamiento.domain import exceptions
+
+        with pytest.raises(getattr(exceptions, excepcion), match="obligatorio"):
+            dominio.datos_del_cliente(nombre, telefono)

@@ -261,20 +261,21 @@
   <form method="post" action="{% url 'web:locker_captura' %}" class="captura-locker" novalidate>
     {% csrf_token %}
     <div class="campos-locker">
+      {% for campo in form_locker %}
       <div>
-        <label for="{{ form_locker.numero.id_for_label }}">{{ form_locker.numero.label }}</label>
-        {{ form_locker.numero }}
+        <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+        {{ campo }}
+        {% for error in campo.errors %}
+          <p class="error-campo" role="alert">{{ error }}</p>
+        {% endfor %}
       </div>
-      <div>
-        <label for="{{ form_locker.nombre.id_for_label }}">{{ form_locker.nombre.label }}</label>
-        {{ form_locker.nombre }}
-      </div>
-      <div>
-        <label for="{{ form_locker.referencia.id_for_label }}">{{ form_locker.referencia.label }}</label>
-        {{ form_locker.referencia }}
-      </div>
+      {% endfor %}
     </div>
-    <p class="ayuda">Nombre y seña son opcionales: el nombre, sin apellidos. «Cobrar» solo informa el importe: la renta se cierra después de recibir el efectivo.</p>
+    {% comment %} El número llega puesto en el primer locker libre; se cambia en la
+       lista (en el teléfono se ve como ruleta). Nombre y teléfono son
+       obligatorios para rentar —para localizar al cliente si no regresa— y
+       no hacen falta para cobrar. {% endcomment %}
+    <p class="ayuda">Para rentar: nombre de pila (sin apellidos) y teléfono de 10 dígitos. Para cobrar basta el locker: «Cobrar» solo informa el importe y la renta se cierra después de recibir el efectivo.</p>
     <div class="acciones-dobles">
       <button type="submit" name="accion" value="rentar" class="boton alto">Rentar</button>
       <button type="submit" name="accion" value="cobrar" class="boton alto fantasma">Cobrar</button>

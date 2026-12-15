@@ -23,6 +23,9 @@ from apps.estacionamiento import (
 
 pytestmark = pytest.mark.django_db
 
+# Datos del cliente, obligatorios al rentar.
+CLIENTE = {"nombre": "Cliente", "telefono": "5512345678"}
+
 CLAVE = "clave-de-prueba-1234"
 
 
@@ -47,6 +50,7 @@ def _rango():
 
 def _cobrar_tras(minutos, numero, operador):
     renta = sl.rentar(
+        **CLIENTE,
         numero=numero, operador=operador, momento=timezone.now() - timedelta(minutes=minutos)
     )
     return sl.cobrar(uuid=renta.uuid, pago_recibido=None, operador=operador)
@@ -57,9 +61,9 @@ def escenario(duena, turno):
     _cobrar_tras(30, 1, duena)        # $10
     _cobrar_tras(61, 2, duena)        # $20
     _cobrar_tras(9 * 60, 3, duena)    # $25, todo el día
-    sl.cobrar(uuid=sl.rentar(numero=4, operador=duena).uuid, pago_recibido=None, operador=duena)  # $0
-    sl.cancelar(uuid=sl.rentar(numero=5, operador=duena).uuid, motivo="Registro por error", operador=duena)
-    sl.rentar(numero=6, operador=duena)  # sigue en uso
+    sl.cobrar(uuid=sl.rentar(**CLIENTE, numero=4, operador=duena).uuid, pago_recibido=None, operador=duena)  # $0
+    sl.cancelar(uuid=sl.rentar(**CLIENTE, numero=5, operador=duena).uuid, motivo="Registro por error", operador=duena)
+    sl.rentar(**CLIENTE, numero=6, operador=duena)  # sigue en uso
 
 
 class TestMetricas:

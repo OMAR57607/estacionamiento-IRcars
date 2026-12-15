@@ -145,3 +145,7 @@ class NombreDePilaNoValido(ErrorDominio):
     Lo capturado como nombre de pila no lo parece: lleva números o signos, o
     excede el largo de un nombre.
     """
+
+
+class TelefonoNoValido(ErrorDominio):
+    """El teléfono capturado no es un número de 10 dígitos."""

@@ -22,6 +22,9 @@ from apps.estacionamiento.models import Folio, Tarifa, Turno
 
 pytestmark = pytest.mark.django_db
 
+# Datos del cliente, obligatorios al rentar.
+CLIENTE = {"nombre": "Cliente", "telefono": "5512345678"}
+
 
 @pytest.fixture
 def tarifa():
@@ -409,7 +412,7 @@ class TestDependenciasDelTurno:
         from apps.estacionamiento import services_lockers
         from apps.estacionamiento.models import Locker, RentaLocker
 
-        services_lockers.rentar(numero=3, operador=operador)
+        services_lockers.rentar(**CLIENTE, numero=3, operador=operador)
         resultado = services_mantenimiento.purgar_movimientos(
             operador=operador, respaldar=False
         )

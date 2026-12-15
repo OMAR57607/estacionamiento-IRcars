@@ -19,8 +19,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 from ..domain.corte import MINIMO_JUSTIFICACION, justificacion_suficiente
-from ..domain.exceptions import NombreDePilaNoValido
-from ..domain.lockers import MAXIMO_NOMBRE_DE_PILA, normalizar_nombre_de_pila
+from ..domain.exceptions import NombreDePilaNoValido, TelefonoNoValido
+from ..domain.lockers import MAXIMO_NOMBRE_DE_PILA, datos_del_cliente
 from ..models import TipoCajon, TipoVehiculo
 from ..services_metricas import MINIMO_VISITAS, TOP_CLIENTES
 
@@ -924,22 +924,25 @@ class PrecioPensionForm(forms.Form):
 
 class RentaLockerForm(forms.Form):
     """
-    Entrega de un locker. Solo se captura cómo reconocer al cliente.
+    Entrega de un locker: nombre de pila y teléfono del cliente, obligatorios.
 
     El número viene en la dirección y el precio lo decide el servidor: no hay
     nada más que el operador pueda —ni deba— elegir.
 
-    El nombre de pila y la referencia van en campos separados para que cada
-    uno guarde un solo tipo de dato. La regla del nombre es del dominio
-    (`normalizar_nombre_de_pila`); aquí se aplica para mostrar el error junto
-    al campo, y el servicio la vuelve a aplicar.
+    Las reglas de ambos datos son del dominio (`datos_del_cliente`); aquí se
+    aplican para mostrar el error junto al campo, y el servicio las vuelve a
+    aplicar.
     """
+
+    # La obligatoriedad se decide en `clean`, no en el campo: la captura de la
+    # caja hereda estos campos y ahí solo se exigen al rentar.
+    datos_obligatorios = True
 
     nombre = forms.CharField(
         max_length=MAXIMO_NOMBRE_DE_PILA,
         required=False,
         label="Nombre de pila",
-        help_text="Opcional. Solo el nombre, sin apellidos.",
+        help_text="Solo el nombre, sin apellidos.",
         widget=forms.TextInput(
             attrs={
                 "class": "campo",
@@ -949,53 +952,88 @@ class RentaLockerForm(forms.Form):
             }
         ),
     )
-    referencia = forms.CharField(
-        max_length=60,
+    telefono = forms.CharField(
+        max_length=20,
         required=False,
-        label="Placa u otra seña",
-        help_text="Opcional. Para reconocerlo al recoger.",
-        widget=forms.TextInput(
-            attrs={"class": "campo", "autocomplete": "off", "placeholder": "Ej. ABC123 · gorra roja"}
-        ),
-    )
-
-    def clean_nombre(self) -> str:
-        try:
-            return normalizar_nombre_de_pila(self.cleaned_data.get("nombre"))
-        except NombreDePilaNoValido as exc:
-            raise forms.ValidationError(str(exc)) from exc
-
-
-class CapturaLockerForm(RentaLockerForm):
-    """
-    Captura de lockers en la caja: número y, para rentar, nombre y referencia.
-
-    La misma idea que la captura de placa: un campo y dos botones —Rentar y
-    Cobrar—, y el servidor decide según el estado de ese locker. El rango no
-    se fija aquí: lo que existe lo dice el inventario, y un número que no
-    está se responde con el mensaje del servicio.
-    """
-
-    numero = forms.IntegerField(
-        min_value=1,
-        label="Número de locker",
-        error_messages={
-            "required": "Capture el número del locker.",
-            "invalid": "El número de locker debe ser un número entero.",
-            "min_value": "El número de locker empieza en 1.",
-        },
+        label="Teléfono",
+        help_text="10 dígitos, para localizarlo si no regresa.",
         widget=forms.TextInput(
             attrs={
                 "class": "campo",
-                "inputmode": "numeric",
-                "pattern": "[0-9]*",
+                "type": "tel",
+                "inputmode": "tel",
                 "autocomplete": "off",
-                "placeholder": "Ej. 12",
+                "placeholder": "Ej. 55 1234 5678",
             }
         ),
     )
 
-    field_order = ["numero", "nombre", "referencia"]
+    def _exige_datos(self) -> bool:
+        return self.datos_obligatorios
+
+    def clean(self):
+        datos = super().clean()
+        if self._exige_datos():
+            try:
+                datos["nombre"], datos["telefono"] = datos_del_cliente(
+                    datos.get("nombre"), datos.get("telefono")
+                )
+            except NombreDePilaNoValido as exc:
+                self.add_error("nombre", str(exc))
+            except TelefonoNoValido as exc:
+                self.add_error("telefono", str(exc))
+        return datos
+
+
+class CapturaLockerForm(RentaLockerForm):
+    """
+    Captura de lockers en la caja: número, y para rentar, nombre y teléfono.
+
+    La misma idea que la captura de placa: dos botones —Rentar y Cobrar— y el
+    servidor decide según el estado de ese locker. El número se elige de la
+    lista de lockers que existen (en el teléfono se ve como ruleta), ya
+    puesto en el primero libre y con opción a cambiarlo. Nombre y teléfono
+    solo se exigen al rentar: para cobrar basta el número.
+    """
+
+    numero = forms.TypedChoiceField(
+        coerce=int,
+        label="Locker",
+        error_messages={
+            "required": "Elija el locker.",
+            "invalid_choice": "Elija un locker de la lista.",
+        },
+        widget=forms.Select(attrs={"class": "campo"}),
+    )
+
+    field_order = ["numero", "nombre", "telefono"]
+
+    def __init__(self, *args, opciones=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["numero"].choices = list(opciones)
+
+    def _exige_datos(self) -> bool:
+        # Aquí no: si el locker elegido está en uso, «Rentar» abre su cobro y
+        # no hacen falta. La vista los exige con `exigir_datos_del_cliente`
+        # cuando de verdad va a entregar uno libre.
+        return False
+
+    def exigir_datos_del_cliente(self) -> bool:
+        """
+        Aplica la regla de nombre y teléfono obligatorios. Devuelve si pasó;
+        si no, deja el error junto al campo que falló.
+        """
+        try:
+            self.cleaned_data["nombre"], self.cleaned_data["telefono"] = datos_del_cliente(
+                self.cleaned_data.get("nombre"), self.cleaned_data.get("telefono")
+            )
+        except NombreDePilaNoValido as exc:
+            self.add_error("nombre", str(exc))
+            return False
+        except TelefonoNoValido as exc:
+            self.add_error("telefono", str(exc))
+            return False
+        return True
 
 
 class CobroLockerForm(forms.Form):

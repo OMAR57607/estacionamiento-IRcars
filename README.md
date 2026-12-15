@@ -100,17 +100,19 @@ al boleto público, a la API ni a la bitácora.
 
 Los 28 casilleros de la caseta se rentan por tiempo: **$10 la hora, $25 todo
 el día**. Se registran **desde la caja, con la misma lógica que los vehículos**:
-se teclea el número del locker (y, si se quiere, el **nombre de pila** del
-cliente —solo el nombre, sin apellidos— y aparte una placa u otra seña) y se pulsa *Rentar* o *Cobrar*; el servidor decide según el estado
-del locker. Debajo, *Lockers en uso* lista los rentados con su tiempo y su
+se elige el locker en un menú que ya trae **preseleccionado el primer libre**
+(cada opción dice si está libre, en uso —con el nombre del cliente— o fuera de
+servicio, y se puede corregir), se anotan el **nombre de pila** del cliente
+—solo el nombre, sin apellidos— y su **teléfono de 10 dígitos**, y se pulsa
+*Rentar* o *Cobrar*; el servidor decide según el estado del locker. Debajo, *Lockers en uso* lista los rentados con su tiempo y su
 botón de cobro, como *Vehículos dentro*. El mueble completo está en la
 sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
 
 | Captura en la caja | Qué pasa |
 |---|---|
-| *Rentar* un locker libre | Se entrega y se muestra el comprobante, con *Volver a la caja* |
-| *Rentar* uno en uso | No se renta otra vez: casi siempre lo están devolviendo, así que se abre su cobro |
-| *Cobrar* uno en uso | Se abre su cobro con el importe de este instante; la renta se cierra al recibir el efectivo |
+| *Rentar* un locker libre | Con nombre de pila y teléfono válidos se entrega y se muestra el comprobante, con *Volver a la caja*; si falta o sobra algo, se explica junto al campo y se conserva lo capturado |
+| *Rentar* uno en uso | No se renta otra vez: casi siempre lo están devolviendo, así que se abre su cobro (sin pedir datos) |
+| *Cobrar* uno en uso | Se abre su cobro con el importe de este instante (no pide nombre ni teléfono); la renta se cierra al recibir el efectivo |
 | *Cobrar* uno libre o fuera de servicio | Aviso: no hay renta que cobrar |
 | Número inexistente o inválido | Aviso, sin tocar nada |
 
@@ -119,7 +121,7 @@ sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
 | **Numeración del mueble** | 7 columnas × 4 filas, por renglones: 1–7 arriba, el 8 debajo del 1. La pantalla dibuja la misma rejilla que la pared |
 | **Precio** | Mismo motor que los boletos (`domain/lockers.py` → `tarifas.cotizar`): hora o fracción, sin tolerancia, y nunca más de $25 por cada 24 h iniciadas. Hasta 1 h = $10; 1 h 1 min a 2 h = $20; de 2 h 1 min a 24 h = $25 |
 | **Se cobra al recoger** | Entregar no exige turno; cobrar sí, y respeta el freno del turno de otra jornada. Devuelto dentro del primer minuto no se cobra |
-| **Datos del cliente** | Dos campos opcionales y separados: nombre de pila (solo letras, máximo 30, sin apellidos; lo valida el dominio) y placa u otra seña. Ninguno se escribe en la bitácora |
+| **Datos del cliente** | Obligatorios para rentar y validados por el dominio (`domain/lockers.py`): nombre de pila (solo letras, máximo 30, sin apellidos) y teléfono de 10 dígitos (acepta espacios, guiones, paréntesis y la clave +52; se guarda solo con dígitos). El teléfono se ve completo, con enlace para llamar, en el detalle del locker y oculto (`•• •••• 5678`) en el comprobante; ninguno se escribe en la bitácora. La «seña» (placa) ya no se captura: se conserva en las rentas anteriores |
 | **Un cliente por locker** | Restricción única parcial: una renta abierta por locker |
 | **Precio exhibido al rentar** | La renta apunta al precio vigente al entregarla y al cobrar copia sus cifras |
 | **Corte de caja** | Renglón propio «Lockers cobrados» en el turno, el comprobante, la corrección, el histórico y Reportes. En el turno abierto solo se dice cuántos, nunca cuánto |

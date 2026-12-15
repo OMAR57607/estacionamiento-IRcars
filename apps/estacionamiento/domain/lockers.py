@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from .exceptions import ErrorConfiguracion, NombreDePilaNoValido
+from .exceptions import ErrorConfiguracion, NombreDePilaNoValido, TelefonoNoValido
 from .tarifas import Cotizacion, ParametrosTarifa, cotizar, minutos_transcurridos
 
 # --- Acomodo físico ----------------------------------------------------------
@@ -91,6 +91,74 @@ def normalizar_nombre_de_pila(texto: str | None) -> str:
             "propio campo."
         )
     return nombre
+
+
+# --- Teléfono ----------------------------------------------------------------
+#
+# Número nacional de 10 dígitos, para localizar al cliente si no regresa por
+# sus cosas. Se acepta como se dicta —con espacios, guiones, paréntesis o la
+# clave de país +52— y se guarda solo en dígitos, como el de las pensiones.
+
+DIGITOS_TELEFONO = 10
+_CLAVE_PAIS = "52"
+
+
+def normalizar_telefono(texto: str | None) -> str:
+    """
+    Los 10 dígitos del teléfono, o cadena vacía si no se capturó.
+
+    Lanza `TelefonoNoValido` si lo capturado no es un número de 10 dígitos
+    (con o sin la clave de país).
+    """
+    crudo = (texto or "").strip()
+    if not crudo:
+        return ""
+    if any(c.isalpha() for c in crudo):
+        raise TelefonoNoValido("El teléfono solo lleva números: anote los 10 dígitos.")
+    digitos = "".join(c for c in crudo if c.isdigit())
+    if len(digitos) == DIGITOS_TELEFONO + len(_CLAVE_PAIS) and digitos.startswith(_CLAVE_PAIS):
+        digitos = digitos[len(_CLAVE_PAIS):]
+    if len(digitos) != DIGITOS_TELEFONO:
+        raise TelefonoNoValido(
+            f"El teléfono debe tener {DIGITOS_TELEFONO} dígitos; se capturaron {len(digitos)}."
+        )
+    return digitos
+
+
+def datos_del_cliente(nombre: str | None, telefono: str | None) -> tuple[str, str]:
+    """
+    Nombre de pila y teléfono, normalizados y **obligatorios** para rentar.
+
+    Es la regla del dueño: no se entrega un locker sin saber a quién llamar si
+    no regresa. Vive aquí, y no solo en el formulario, porque cualquier
+    entrada al caso de uso debe cumplirla.
+    """
+    nombre = normalizar_nombre_de_pila(nombre)
+    if not nombre:
+        raise NombreDePilaNoValido("Anote el nombre de pila del cliente: es obligatorio para rentar.")
+    telefono = normalizar_telefono(telefono)
+    if not telefono:
+        raise TelefonoNoValido(
+            f"Anote el teléfono del cliente ({DIGITOS_TELEFONO} dígitos): es obligatorio para rentar."
+        )
+    return nombre, telefono
+
+
+def telefono_legible(telefono: str) -> str:
+    """«5512345678» → «55 1234 5678», como se dicta. Lo demás, sin tocar."""
+    if len(telefono) == DIGITOS_TELEFONO and telefono.isdigit():
+        return f"{telefono[:2]} {telefono[2:6]} {telefono[6:]}"
+    return telefono
+
+
+def telefono_oculto(telefono: str) -> str:
+    """
+    Solo los últimos cuatro dígitos, para lo que puede ver o llevarse el
+    cliente —el comprobante—: basta para confirmar que es el suyo.
+    """
+    if not telefono:
+        return ""
+    return "•• •••• " + telefono[-4:]
 
 
 def posicion(numero: int, columnas: int = COLUMNAS) -> tuple[int, int]:

@@ -70,7 +70,11 @@ class TestCapturaUnica:
     def test_el_tipo_de_vehiculo_es_un_toque_y_no_un_menu(self, sesion):
         contenido = sesion.get(reverse("web:caja")).content.decode()
         assert 'type="radio"' in contenido
-        assert "<select" not in contenido
+        assert 'name="tipo_cajon"' in contenido
+        # El único menú de la caja es el número de locker (lo pidió el
+        # usuario); el tipo de vehículo nunca debe volverse un <select>.
+        assert '<select name="tipo_cajon"' not in contenido
+        assert contenido.count("<select") == contenido.count('<select name="numero"')
 
     def test_la_motocicleta_elegida_cobra_su_precio(self, sesion):
         _caja(sesion, accion="entrada", placa="moto12", tipo_cajon="MOTO")
