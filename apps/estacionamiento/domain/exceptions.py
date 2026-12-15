@@ -110,3 +110,31 @@ class PagoNoCancelable(ErrorDominio):
     abierto. Un pago cuyo turno ya se cortó forma parte de un corte firmado:
     si estaba mal, se corrige con un ajuste del corte, no borrándolo.
     """
+
+
+# --- Lockers -----------------------------------------------------------------
+
+
+class TarifaLockerNoConfigurada(ErrorDominio):
+    """No hay precio de locker vigente: no se puede rentar ni cobrar."""
+
+
+class LockerNoEncontrado(ErrorDominio):
+    """No existe el locker con ese número."""
+
+
+class LockerNoDisponible(ErrorDominio):
+    """
+    El locker no se puede rentar: está ocupado o fuera de servicio.
+
+    Dos rentas abiertas sobre el mismo locker dejarían a dos clientes con
+    derecho al mismo espacio y partirían el cobro sin forma de saber cuál vale.
+    """
+
+
+class RentaNoEncontrada(ErrorDominio):
+    """No existe la renta de locker solicitada."""
+
+
+class RentaYaCerrada(ErrorDominio):
+    """La renta ya se cobró o se canceló y no admite otro movimiento."""

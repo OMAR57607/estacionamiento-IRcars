@@ -243,6 +243,65 @@
 </div>
 {% endif %}
 
+{# ---------------------------------------------------------- Lockers #}
+{% comment %} Misma lógica que los vehículos: se teclea el número del locker y el
+   servidor decide según su estado. «Rentar» va primero porque `Enter`
+   dispara el primer botón, como «Entrada» en la captura de placa. La lista
+   de abajo es la de «Vehículos dentro», para los lockers: lo que está
+   rentado y desde cuándo, con su botón de cobro. El mueble completo sigue a
+   un toque, en «Ver mueble». {% endcomment %}
+{% if lockers and lockers.total %}
+<div class="tarjeta lockers-caja">
+  <div class="filtro">
+    <h2 class="m-0">Lockers</h2>
+    <a class="enlace-discreto" href="{% url 'web:lockers' %}">Ver mueble ›</a>
+  </div>
+  <p class="secundario m-0">{{ lockers.en_uso }} en uso · {{ lockers.libres }} libre{{ lockers.libres|pluralize }}</p>
+
+  <form method="post" action="{% url 'web:locker_captura' %}" class="captura-locker" novalidate>
+    {% csrf_token %}
+    <div class="campos-locker">
+      <div>
+        <label for="{{ form_locker.numero.id_for_label }}">{{ form_locker.numero.label }}</label>
+        {{ form_locker.numero }}
+      </div>
+      <div>
+        <label for="{{ form_locker.referencia.id_for_label }}">{{ form_locker.referencia.label }}</label>
+        {{ form_locker.referencia }}
+      </div>
+    </div>
+    <p class="ayuda">{{ form_locker.referencia.help_text }} «Cobrar» solo informa el importe: la renta se cierra después de recibir el efectivo.</p>
+    <div class="acciones-dobles">
+      <button type="submit" name="accion" value="rentar" class="boton alto">Rentar</button>
+      <button type="submit" name="accion" value="cobrar" class="boton alto fantasma">Cobrar</button>
+    </div>
+  </form>
+
+  <h3 class="mt">Lockers en uso ({{ lockers.rentas|length }})</h3>
+  {% if lockers.rentas %}
+    <ul class="lista lockers-en-uso" style="--columnas:1fr 6rem 6rem auto">
+    {% for fila in lockers.rentas %}
+      <li class="lista-fila">
+        <span class="celda-principal">
+          <span class="placa-chip">{{ fila.numero }}</span>
+          {% if fila.referencia %}<span class="referencia-locker">{{ fila.referencia }}</span>{% endif %}
+        </span>
+        <span class="celda-datos">
+          <span class="celda-dato">{{ fila.entrada_en|date:"d/m H:i" }}</span>
+          <span class="celda-dato destacado">{{ fila.minutos|duracion }}</span>
+        </span>
+        <span class="celda-acciones">
+          <a class="boton angosto" href="{% url 'web:locker' fila.numero %}">Cobrar</a>
+        </span>
+      </li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p class="vacio">No hay lockers rentados. Los que entregue aparecerán aquí.</p>
+  {% endif %}
+</div>
+{% endif %}
+
 {# ------------------------------------------------- Vehículos dentro #}
 <div class="tarjeta">
   <div class="filtro">

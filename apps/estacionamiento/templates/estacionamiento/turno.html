@@ -32,6 +32,11 @@
         <div class="rotulo">Pensiones cobradas</div>
         <div class="valor">{{ avance.pagos_pension }}</div>
       </div>
+      {% comment %} Lockers: cuántos, nunca cuánto, por la misma razón. {% endcomment %}
+      <div class="indicador">
+        <div class="rotulo">Lockers cobrados</div>
+        <div class="valor">{{ avance.cobros_locker }}</div>
+      </div>
       <div class="indicador">
         <div class="rotulo">Vehículos dentro</div>
         <div class="valor">{{ avance.folios_abiertos_en_patio }}</div>
@@ -208,9 +213,9 @@
        resto debajo (ver «Listas con un valor destacado» en la hoja).
 
        Las columnas siguen el orden de la cuenta: cambio más boletos más
-       pensiones da lo que debería haber. Faltaba la de pensiones, y sin
-       ella la fila no sumaba. {% endcomment %}
-    {% with columnas="--columnas:8.5rem 9rem 1fr 5.5rem 5.5rem 5.5rem 6.5rem 6rem 5rem" %}
+       pensiones más lockers da lo que debería haber. Faltaba la de
+       pensiones, y sin ella la fila no sumaba. {% endcomment %}
+    {% with columnas="--columnas:8.5rem 9rem 1fr 5.5rem 5.5rem 5.5rem 5.5rem 6.5rem 6rem 5rem" %}
     <div class="tabla-envoltura">
       <div class="lista-encabezado con-valor lista-larga" style="{{ columnas }}">
         <span>Cierre</span>
@@ -219,6 +224,7 @@
         <span class="numero">Cambio</span>
         <span class="numero">Boletos</span>
         <span class="numero">Pensiones</span>
+        <span class="numero">Lockers</span>
         <span class="numero">Debería haber</span>
         <span class="numero">Contado</span>
         <span></span>
@@ -249,6 +255,7 @@
             <span class="celda-dato numero" data-rotulo="Cambio">{{ t.fondo_vigente|pesos }}</span>
             <span class="celda-dato numero" data-rotulo="Boletos">{{ t.total_cobrado|pesos }}</span>
             <span class="celda-dato numero" data-rotulo="Pensiones">{{ t.total_pensiones|pesos }}</span>
+            <span class="celda-dato numero" data-rotulo="Lockers">{{ t.total_lockers|pesos }}</span>
             <span class="celda-dato numero" data-rotulo="Debería haber">{{ t.esperado_vigente|pesos }}</span>
             <span class="celda-dato numero" data-rotulo="Contado">{{ t.efectivo_vigente|pesos }}</span>
           </span>

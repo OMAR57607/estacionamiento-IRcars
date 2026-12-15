@@ -665,6 +665,31 @@ def construir_reporte(metricas: dict, *, resumen: dict, solicitado_por: str = ""
             estilos["nota"],
         ))
 
+    # --- Lockers -------------------------------------------------------------
+    # Mismo criterio que la pensión: solo si hubo movimiento y sin gráfica.
+    lockers = metricas.get("lockers") or {}
+    if lockers.get("rentas") or lockers.get("en_uso") or lockers.get("cancelaciones"):
+        partes.append(Paragraph("Lockers", estilos["seccion"]))
+        partes.append(_indicadores(
+            [
+                ("Ingreso por lockers", pesos(lockers["ingreso"])),
+                ("Rentas cobradas", f"{lockers['rentas']:,}"),
+                ("Importe promedio", pesos(lockers["ticket"])),
+                ("Tiempo promedio", duracion(lockers["minutos_promedio"])),
+                ("Pagaron todo el día", f"{lockers['dia_completo']:,}"),
+                ("Canceladas sin cobro", f"{lockers['cancelaciones']:,}"),
+                ("En uso al generar", f"{lockers['en_uso']:,} de {lockers['total']:,}"),
+            ],
+            estilos,
+        ))
+        partes.append(Paragraph(
+            "El ingreso por lockers va aparte del cobrado en boletos y se cuenta "
+            "por fecha de cobro. Una renta cancelada sin cobro libera el locker "
+            "sin efectivo: cada una queda en la bitácora con su motivo y quién la "
+            "autorizó.",
+            estilos["nota"],
+        ))
+
     # --- Control de caja ----------------------------------------------------
     partes.append(Paragraph("Control de caja", estilos["seccion"]))
     partes.append(_indicadores(

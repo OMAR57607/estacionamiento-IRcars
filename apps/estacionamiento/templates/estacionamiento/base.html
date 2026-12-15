@@ -54,6 +54,7 @@
   <nav class="barra-secciones">
     <a href="{% url 'web:caja' %}" {% if seccion == 'caja' %}class="activo" aria-current="page"{% endif %}>Caja</a>
     <a href="{% url 'web:pensiones' %}" {% if seccion == 'pensiones' %}class="activo" aria-current="page"{% endif %}>Pensiones</a>
+    <a href="{% url 'web:lockers' %}" {% if seccion == 'lockers' %}class="activo" aria-current="page"{% endif %}>Lockers</a>
     <a href="{% url 'web:turno' %}" {% if seccion == 'turno' %}class="activo" aria-current="page"{% endif %}>Turno y corte</a>
     {% if es_administrativo %}
       <a href="{% url 'web:reportes' %}" {% if seccion == 'reportes' %}class="activo" aria-current="page"{% endif %}>Reportes</a>

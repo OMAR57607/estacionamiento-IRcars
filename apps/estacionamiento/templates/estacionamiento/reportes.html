@@ -82,6 +82,15 @@
     <div class="rotulo">Días de pensión</div>
     <div class="valor">{{ datos.dias_pension }}</div>
   </div>
+  {% endif %}
+  {% comment %} Los lockers, con el mismo criterio: aparte y solo si hubo cobros. {% endcomment %}
+  {% if datos.cobros_locker %}
+  <div class="indicador">
+    <div class="rotulo">Lockers cobrados ({{ datos.cobros_locker }})</div>
+    <div class="valor">{{ datos.lockers_cobrados|pesos }}</div>
+  </div>
+  {% endif %}
+  {% if datos.pagos_pension or datos.salidas_pension or datos.cobros_locker %}
   <div class="indicador">
     <div class="rotulo">Ingreso total</div>
     <div class="valor">{{ datos.ingreso_total|pesos }}</div>

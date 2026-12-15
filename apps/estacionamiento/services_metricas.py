@@ -48,10 +48,12 @@ from .models import (
     EstadoFolio,
     EstadoPagoPension,
     EstadoPension,
+    EstadoRenta,
     EstadoTurno,
     Folio,
     PagoPension,
     Pension,
+    RentaLocker,
     TipoVehiculo,
     Turno,
 )
@@ -673,6 +675,54 @@ def pensiones_del_periodo(desde: datetime, hasta: datetime) -> dict:
     }
 
 
+def lockers_del_periodo(desde: datetime, hasta: datetime) -> dict:
+    """
+    Lo que dejaron los lockers en el periodo y cuántos hay en uso hoy.
+
+    Mismo criterio que las pensiones: el ingreso se cuenta por fecha de cobro
+    y la ocupación es la de este momento. «Rentas cobradas» son las que
+    movieron efectivo, como en el corte: una devuelta en el primer minuto
+    vale $0 y no cuenta.
+
+    Las cancelaciones se cuentan aparte y por fecha de cancelación. Liberar
+    un locker sin cobrar es el movimiento con que se taparía un cobro
+    embolsado; su número en el periodo es el indicador de control de esta
+    sección, igual que las cortesías lo son de los boletos.
+    """
+    from . import services_lockers
+
+    cobradas = RentaLocker.objects.filter(
+        estado=EstadoRenta.CERRADA,
+        importe__gt=CERO,
+        salida_en__gte=desde,
+        salida_en__lte=hasta,
+    )
+    agregados = cobradas.aggregate(
+        ingreso=Coalesce(Sum("importe"), CERO, output_field=DINERO),
+        rentas=Count("id"),
+        minutos=Avg("minutos"),
+        # El desglose guarda si se aplicó el tope: es la forma exacta de
+        # saber quién pagó el día completo, aunque el precio haya cambiado.
+        dia_completo=Count("id", filter=Q(desglose__tope_diario_aplicado=True)),
+    )
+    rentas = agregados["rentas"] or 0
+    ocupacion = services_lockers.resumen()
+    return {
+        "ingreso": agregados["ingreso"],
+        "rentas": rentas,
+        "ticket": ticket_promedio(agregados["ingreso"], rentas),
+        "minutos_promedio": round(agregados["minutos"] or 0),
+        "dia_completo": agregados["dia_completo"],
+        "cancelaciones": RentaLocker.objects.filter(
+            estado=EstadoRenta.CANCELADA,
+            cancelado_en__gte=desde,
+            cancelado_en__lte=hasta,
+        ).count(),
+        "en_uso": ocupacion["en_uso"],
+        "total": ocupacion["total"],
+    }
+
+
 # --- Fachada -----------------------------------------------------------------
 
 
@@ -708,4 +758,5 @@ def metricas_por_rango(
         "composicion": composicion(desde, hasta),
         "caja": cortes_del_periodo(desde, hasta),
         "pensiones": pensiones_del_periodo(desde, hasta),
+        "lockers": lockers_del_periodo(desde, hasta),
     }

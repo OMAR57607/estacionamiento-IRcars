@@ -96,6 +96,37 @@ al boleto público, a la API ni a la bitácora.
 
 ---
 
+## Lockers
+
+Los 28 casilleros de la caseta se rentan por tiempo: **$10 la hora, $25 todo
+el día**. Se registran **desde la caja, con la misma lógica que los vehículos**:
+se teclea el número del locker (y, si se quiere, el nombre o la placa del
+cliente) y se pulsa *Rentar* o *Cobrar*; el servidor decide según el estado
+del locker. Debajo, *Lockers en uso* lista los rentados con su tiempo y su
+botón de cobro, como *Vehículos dentro*. El mueble completo está en la
+sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
+
+| Captura en la caja | Qué pasa |
+|---|---|
+| *Rentar* un locker libre | Se entrega y se muestra el comprobante, con *Volver a la caja* |
+| *Rentar* uno en uso | No se renta otra vez: casi siempre lo están devolviendo, así que se abre su cobro |
+| *Cobrar* uno en uso | Se abre su cobro con el importe de este instante; la renta se cierra al recibir el efectivo |
+| *Cobrar* uno libre o fuera de servicio | Aviso: no hay renta que cobrar |
+| Número inexistente o inválido | Aviso, sin tocar nada |
+
+| Regla | Cómo se cumple |
+|---|---|
+| **Numeración del mueble** | 7 columnas × 4 filas, por renglones: 1–7 arriba, el 8 debajo del 1. La pantalla dibuja la misma rejilla que la pared |
+| **Precio** | Mismo motor que los boletos (`domain/lockers.py` → `tarifas.cotizar`): hora o fracción, sin tolerancia, y nunca más de $25 por cada 24 h iniciadas. Hasta 1 h = $10; 1 h 1 min a 2 h = $20; de 2 h 1 min a 24 h = $25 |
+| **Se cobra al recoger** | Entregar no exige turno; cobrar sí, y respeta el freno del turno de otra jornada. Devuelto dentro del primer minuto no se cobra |
+| **Un cliente por locker** | Restricción única parcial: una renta abierta por locker |
+| **Precio exhibido al rentar** | La renta apunta al precio vigente al entregarla y al cobrar copia sus cifras |
+| **Corte de caja** | Renglón propio «Lockers cobrados» en el turno, el comprobante, la corrección, el histórico y Reportes. En el turno abierto solo se dice cuántos, nunca cuánto |
+| **Métricas y PDF** | Sección «Lockers»: ingreso, rentas cobradas, importe y tiempo promedio, cuántas pagaron todo el día, canceladas sin cobro (indicador de control, en alerta) y en uso al consultar |
+| **Permisos** | Cualquier operador renta y cobra; el perfil administrativo cambia el precio (con contraseña), saca lockers de servicio y cancela una renta **sin cobrar** con motivo y contraseña. Una renta cobrada no se cancela: se corrige con un ajuste del corte |
+
+---
+
 ## Caja rediseñada
 
 La interfaz se rediseñó con la identidad del logotipo —grafito y plata, con el
@@ -126,6 +157,7 @@ con los mismos rótulos y en el mismo orden:
   Cambio con que abrió
 + Boletos cobrados
 + Pensiones cobradas
++ Lockers cobrados
 = Debería haber en caja
   Contado al cerrar            (o el efectivo corregido, si hubo ajuste)
   Diferencia = contado − debería haber   → negativa: faltante · positiva: sobrante
@@ -414,6 +446,32 @@ lógica pura y corren en milisegundos.
 > al volverse opcional el cajón, `select_related` generó un `LEFT OUTER JOIN` y
 > PostgreSQL rechazó el `FOR UPDATE`. En SQLite no se manifestó porque ahí
 > `select_for_update` se ignora en silencio.
+
+### Salud del repositorio
+
+El flujo `.github/workflows/salud.yml` corre en cada *pull request*, en cada
+*push* a `main`, cada lunes y a mano desde la pestaña *Actions*. Revisa cinco
+cosas y deja el reporte en el resumen del flujo y como artefacto (`salud.md`):
+
+| Revisión | Herramienta | Avisa cuando… |
+|---|---|---|
+| Cobertura de pruebas | `coverage` | baja del umbral (`SALUD_COBERTURA_MINIMA`, 85 % por omisión) |
+| Dependencias vulnerables | `pip-audit` | alguna versión fijada tiene un aviso de seguridad publicado |
+| Seguridad del código | `bandit` | hay hallazgos de severidad media o alta |
+| Configuración de despliegue | `manage.py check --deploy` | Django advierte algo con `DEBUG=False` |
+| Dependencias desactualizadas | `pip list --outdated` | solo informa; no cuenta como aviso |
+
+Por ahora **solo avisa**: marca los hallazgos como advertencias, pero no pone
+en rojo el *pull request*. Para endurecerlo basta con agregar `--estricto` al
+paso del flujo; entonces cualquier aviso lo hace fallar.
+
+```bash
+pip install -r requirements.txt -r requirements-salud.txt
+python scripts/salud_repo.py --directorio salud-reporte   # deja salud-reporte/salud.md
+```
+
+Un falso positivo de `bandit` se silencia en la línea con `# nosec <regla>` y
+un comentario que explique por qué es seguro; nunca para todo el archivo.
 
 ---
 

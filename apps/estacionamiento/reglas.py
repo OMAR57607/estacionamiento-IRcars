@@ -41,14 +41,22 @@ def en_palabras(parametros: ParametrosTarifa) -> list[str]:
             "de tolerancia: dentro de ellos se cobra el tiempo transcurrido y, al "
             "rebasarlos, la hora completa."
         )
-    else:
+    elif parametros.fraccion_minutos == 1:
         frases.append(
             "No hay tolerancia por hora: el tiempo se cobra en proporción y nunca "
             "salta a la hora completa."
         )
+    else:
+        # Con bloques mayores a un minuto el cobro sí salta: decir «en
+        # proporción» aquí describiría un cobro distinto del que se hace.
+        frases.append("No hay tolerancia por hora.")
 
     if parametros.fraccion_minutos == 1:
         frases.append("El tiempo se cobra al minuto exacto.")
+    elif parametros.fraccion_minutos == 60:
+        frases.append(
+            "Se cobra por hora o fracción: cada hora iniciada cuenta completa."
+        )
     else:
         frases.append(
             f"El tiempo se redondea hacia arriba en bloques de "

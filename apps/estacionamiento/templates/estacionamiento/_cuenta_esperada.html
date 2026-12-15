@@ -28,6 +28,13 @@
         <td class="numero">{{ esperado.total_pensiones|pesos }}</td>
       </tr>
     {% endif %}
+    {% if esperado.cobros_locker %}
+      <tr>
+        <td class="signo">+</td>
+        <th>Lockers cobrados ({{ esperado.cobros_locker }})</th>
+        <td class="numero">{{ esperado.total_lockers|pesos }}</td>
+      </tr>
+    {% endif %}
     <tr class="fila-total">
       <td class="signo">=</td>
       <th>Debería haber en caja</th>

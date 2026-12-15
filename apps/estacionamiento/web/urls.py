@@ -1,7 +1,7 @@
 """Rutas de la interfaz web de caja."""
 from django.urls import path
 
-from . import views, views_pensiones
+from . import views, views_lockers, views_pensiones
 
 app_name = "web"
 
@@ -67,6 +67,18 @@ urlpatterns = [
         views_pensiones.cancelar_pago,
         name="pension_cancelar_pago",
     ),
+    # Lockers: $10 la hora, $25 todo el día. Las acciones con efecto
+    # —rentar, cobrar, cancelar, sacar de servicio— van por POST y en su
+    # propia dirección; la consulta de un locker, por GET.
+    path("lockers/", views_lockers.tablero, name="lockers"),
+    path("lockers/precio/", views_lockers.precio, name="locker_precio"),
+    path("lockers/captura/", views_lockers.captura, name="locker_captura"),
+    path("lockers/<int:numero>/", views_lockers.detalle, name="locker"),
+    path("lockers/<int:numero>/rentar/", views_lockers.rentar, name="locker_rentar"),
+    path("lockers/<int:numero>/servicio/", views_lockers.servicio, name="locker_servicio"),
+    path("lockers/renta/<uuid:uuid>/", views_lockers.comprobante, name="locker_renta"),
+    path("lockers/renta/<uuid:uuid>/cobrar/", views_lockers.cobrar, name="locker_cobrar"),
+    path("lockers/renta/<uuid:uuid>/cancelar/", views_lockers.cancelar, name="locker_cancelar"),
     # Boleto recién emitido: el QR que el cliente escanea y el enlace que se
     # le puede enviar. Va antes de la cancelación por simple orden de uso.
     path("folio/<uuid:uuid>/boleto/", views.boleto, name="boleto"),

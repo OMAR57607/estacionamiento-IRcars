@@ -1,0 +1,79 @@
+{% extends "estacionamiento/base.html" %}
+{% load moneda %}
+
+{% block titulo %}Lockers{% endblock %}
+
+{% comment %}
+  El mueble de lockers tal como está en la pared: siete columnas, numeradas
+  por renglones —1 a 7 arriba, 8 a 14 debajo—. Cada puerta es un enlace a su
+  ficha, donde se renta o se cobra. El estado lleva palabra además de color:
+  el color refuerza, no informa.
+{% endcomment %}
+
+{% block contenido %}
+<div class="encabezado-pantalla">
+  <h1>Lockers</h1>
+</div>
+
+{% if not tarifa %}
+  <div class="aviso error">
+    <strong>No hay precio de locker configurado.</strong>
+    No se puede rentar hasta que el perfil administrativo lo fije en
+    <a href="{% url 'web:tarifa' %}">Precio</a>.
+  </div>
+{% endif %}
+
+<div class="indicadores compactos">
+  <div class="indicador">
+    <div class="rotulo">Libres</div>
+    <div class="valor">{{ conteos.libre }}</div>
+  </div>
+  <div class="indicador">
+    <div class="rotulo">En uso</div>
+    <div class="valor">{{ conteos.ocupado }}</div>
+  </div>
+  {% if conteos.fuera %}
+  <div class="indicador alerta">
+    <div class="rotulo">Fuera de servicio</div>
+    <div class="valor">{{ conteos.fuera }}</div>
+  </div>
+  {% endif %}
+  {% if tarifa %}
+  <div class="indicador">
+    <div class="rotulo">Precio</div>
+    <div class="valor">{{ tarifa.cuota_hora|pesos }}<small>/h</small></div>
+  </div>
+  {% if tarifa.tope_diario %}
+  <div class="indicador">
+    <div class="rotulo">Todo el día</div>
+    <div class="valor">{{ tarifa.tope_diario|pesos }}</div>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="tarjeta">
+  {% comment %} La rejilla conserva las siete columnas también en el teléfono: si
+     se reacomodara, el 8 dejaría de estar debajo del 1 y el operador tendría
+     que buscar el número en lugar de reconocer la puerta. {% endcomment %}
+  <ol class="mueble-lockers" style="--columnas-lockers: {{ columnas }}" aria-label="Lockers por número">
+  {% for fila in filas %}
+    <li>
+      <a href="{% url 'web:locker' fila.locker.numero %}" class="puerta-locker {{ fila.estado }}"
+         aria-label="Locker {{ fila.locker.numero }}: {% if fila.estado == 'ocupado' %}en uso desde hace {{ fila.minutos|duracion }}{% elif fila.estado == 'libre' %}libre{% else %}fuera de servicio{% endif %}">
+        <span class="numero-locker">{{ fila.locker.numero }}</span>
+        <span class="estado-locker" aria-hidden="true">
+          {% if fila.estado == 'ocupado' %}{{ fila.minutos|duracion }}{% elif fila.estado == 'libre' %}Libre{% else %}Fuera{% endif %}
+        </span>
+      </a>
+    </li>
+  {% empty %}
+    <li class="vacio">No hay lockers registrados.</li>
+  {% endfor %}
+  </ol>
+  <p class="ayuda mt">
+    Toque un locker libre para entregarlo o uno en uso para cobrarlo. Se cobra
+    al recoger, por el tiempo usado.
+  </p>
+</div>
+{% endblock %}

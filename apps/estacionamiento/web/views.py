@@ -40,6 +40,7 @@ from .. import (
     services,
     services_caja,
     services_mantenimiento,
+    services_lockers,
     services_metricas,
     services_pensiones,
 )
@@ -51,6 +52,7 @@ from .forms import (
     AjusteCorteForm,
     CancelarFolioForm,
     CapturaForm,
+    CapturaLockerForm,
     CerrarTurnoDeOtroForm,
     CerrarTurnoForm,
     ClaveOperadorForm,
@@ -103,7 +105,7 @@ def _contexto_base(request) -> dict:
     }
 
 
-SECCIONES_DE_MAS = ("mas", "tarifa", "reportes", "metricas", "operadores", "mantenimiento", "clave")
+SECCIONES_DE_MAS = ("mas", "lockers", "tarifa", "reportes", "metricas", "operadores", "mantenimiento", "clave")
 
 
 @login_required
@@ -286,8 +288,25 @@ def _pintar_caja(request, contexto, status: int = 200):
     """Completa lo que toda versión de la caja muestra y la dibuja."""
     contexto.setdefault("patio", services.folios_en_patio())
     contexto.setdefault("ocupacion", services.consultar_ocupacion())
+    contexto.setdefault("lockers", _resumen_lockers())
+    contexto.setdefault("form_locker", CapturaLockerForm(auto_id="locker_%s"))
     _marcar_frecuentes(contexto["patio"])
     return render(request, "estacionamiento/caja.html", contexto, status=status)
+
+
+def _resumen_lockers() -> dict | None:
+    """
+    Lockers libres y en uso, y la lista de los rentados, para la caja.
+
+    La caja los registra con la misma lógica que los vehículos —captura y
+    lista de los que están en uso—, pero no depende de ellos: si la consulta
+    falla, se dibuja sin la tarjeta en lugar de quedarse sin pantalla.
+    """
+    try:
+        return {**services_lockers.resumen(), "rentas": services_lockers.en_uso()}
+    except DatabaseError:
+        logger.warning("No se pudo resumir el estado de los lockers.", exc_info=True)
+        return None
 
 
 def _marcar_frecuentes(patio: list[dict]) -> None:
@@ -985,6 +1004,7 @@ def corte(request, turno_id: int):
         .order_by("salida_en")[:MAXIMO_FILAS]
     )
     contexto["pagos_pension"] = services_pensiones.pagos_del_turno(turno_consultado)
+    contexto["cobros_locker"] = services_lockers.cobros_del_turno(turno_consultado)
     return render(request, "estacionamiento/corte.html", contexto)
 
 
@@ -1990,6 +2010,13 @@ def tarifa(request):
 
     contexto["precios"] = precios
     contexto["plan_pension"] = services_pensiones.plan_vigente_o_nada()
+    # Los lockers, con su regla en palabras y sus ejemplos sacados del mismo
+    # motor que cobra, como el precio de los vehículos.
+    tarifa_locker = services_lockers.tarifa_vigente_o_nada()
+    parametros_locker = tarifa_locker.a_parametros() if tarifa_locker else None
+    contexto["tarifa_locker"] = tarifa_locker
+    contexto["reglas_locker"] = reglas.en_palabras(parametros_locker) if parametros_locker else []
+    contexto["ejemplos_locker"] = _ejemplos(parametros_locker)
     contexto["tarifas"] = Tarifa.objects.order_by("-vigente_desde")[:50]
     return render(request, "estacionamiento/tarifa.html", contexto)
 
