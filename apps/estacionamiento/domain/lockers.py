@@ -18,6 +18,10 @@ tope diario— con la regla que fijó el dueño, **hora o fracción**:
   horas, $20. Es un bloque de 60 minutos, el máximo que el motor admite.
 * Nunca más de $25 por cada día (24 horas) iniciado: desde la tercera hora
   el cliente ya paga el día completo, y no más.
+* Desde el segundo día ya no hay cobro por hora: cada día (24 horas contadas
+  desde la renta, no desde la medianoche) iniciado suma $25 completos. 24 h
+  1 min son $50; 48 h 1 min, $75. Sale del mismo tope: a partir de las 24 h
+  las horas acumuladas siempre rebasan $25 por día, así que manda el tope.
 * Devuelto dentro del primer minuto no se cobra: es la misma regla del motor
   para cualquier estancia de cero minutos completos, y es lo que corresponde
   a quien se arrepiente frente a la caja.
