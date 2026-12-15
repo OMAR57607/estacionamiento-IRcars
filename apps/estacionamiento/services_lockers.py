@@ -492,16 +492,13 @@ def cambiar_precio(
 # --- Corte y reportes --------------------------------------------------------
 
 
-def importes_del_turno(turno) -> list[Decimal]:
-    """Importes de las rentas cobradas en el turno. Base del corte."""
-    return list(
-        RentaLocker.objects.filter(turno=turno, estado=EstadoRenta.CERRADA)
-        .order_by("salida_en")
-        .values_list("importe", flat=True)
-    )
-
-
 def cobros_del_turno(turno):
+    """
+    Rentas de locker cobradas en el turno, para el detalle del corte.
+
+    Los importes que suman al corte los toma `services_caja` con el mismo
+    criterio (`_importes_locker_del_turno`): una renta cancelada no cuenta.
+    """
     return (
         RentaLocker.objects.select_related("locker")
         .filter(turno=turno, estado=EstadoRenta.CERRADA)
