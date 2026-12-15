@@ -20,7 +20,7 @@ from apps.estacionamiento import (
     services_pensiones as sp,
 )
 from apps.estacionamiento.domain.corte import calcular_corte
-from apps.estacionamiento.models import Pension, Tarifa, TipoVehiculo
+from apps.estacionamiento.models import Tarifa, TipoVehiculo
 
 pytestmark = pytest.mark.django_db
 
