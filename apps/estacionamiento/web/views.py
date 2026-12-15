@@ -2165,8 +2165,12 @@ def tarifa_cambiar(request):
     # Primera configuración: no hay precio que proteger todavía, y el operador
     # acaba de teclear su contraseña para entrar. Pedirla otra vez sería un
     # obstáculo sin control que lo respalde.
-    if vigente is None:
-        _autorizar_cambio(request)
+    #
+    # La excepción vale solo para esta petición y este tipo. Antes se grababa
+    # en la sesión como un desbloqueo normal, y el desbloqueo no distingue
+    # tipos: abrir el precio de la motocicleta sin configurar dejaba cambiar
+    # durante cinco minutos el del automóvil sin pedir la contraseña.
+    primera_configuracion = vigente is None
 
     if request.method == "POST" and request.POST.get("accion") == "desbloquear":
         form_clave = ConfirmarClaveForm(request.POST)
@@ -2178,7 +2182,7 @@ def tarifa_cambiar(request):
         else:
             messages.error(request, "Contraseña incorrecta. El precio sigue bloqueado.")
 
-    if not _cambio_autorizado(request):
+    if not (primera_configuracion or _cambio_autorizado(request)):
         contexto["form_clave"] = ConfirmarClaveForm()
         return render(request, "estacionamiento/tarifa_cambiar.html", contexto)
 
@@ -2200,7 +2204,9 @@ def tarifa_cambiar(request):
             except ErrorDominio as exc:
                 messages.error(request, str(exc))
             else:
-                nueva = _poner_precio_en_vigencia(parametros, tipo_vehiculo=tipo)
+                nueva = services.cambiar_precio(
+                    parametros=parametros, tipo_vehiculo=tipo, operador=request.user
+                )
                 # El desbloqueo no sobrevive al cambio: el precio vuelve a
                 # quedar bloqueado, como dice la pantalla.
                 _olvidar_autorizacion(request)
@@ -2220,37 +2226,3 @@ def tarifa_cambiar(request):
         contexto["form"] = TarifaForm(initial=_valores_vigentes(vigente))
 
     return render(request, "estacionamiento/tarifa_cambiar.html", contexto)
-
-
-def _poner_precio_en_vigencia(
-    parametros: ParametrosTarifa,
-    tipo_vehiculo: str = TipoVehiculo.AUTOMOVIL,
-) -> Tarifa:
-    """
-    Crea el precio nuevo y desactiva el anterior **del mismo tipo**.
-
-    El filtro por tipo no es un detalle: sin él, cambiar el precio del
-    automóvil desactivaría el de la motocicleta y la siguiente moto no podría
-    entrar. La base lo impediría a medias —solo garantiza que no haya dos
-    activos del mismo tipo—, así que la regla tiene que estar aquí.
-
-    El nombre lleva marca de tiempo porque el modelo lo exige único y ya no se
-    pide al usuario, que no tiene por qué bautizar un precio.
-    """
-    ahora = timezone.now()
-    etiqueta = TipoVehiculo(tipo_vehiculo).label
-    Tarifa.objects.filter(activa=True, tipo_vehiculo=tipo_vehiculo).update(
-        activa=False
-    )
-    return Tarifa.objects.create(
-        tipo_vehiculo=tipo_vehiculo,
-        nombre=f"{etiqueta} {ahora:%Y-%m-%d %H:%M:%S}",
-        cuota_hora=parametros.cuota_hora,
-        minutos_cortesia=parametros.minutos_cortesia,
-        fraccion_minutos=parametros.fraccion_minutos,
-        minutos_tolerancia=parametros.minutos_tolerancia,
-        cobro_minimo=parametros.cobro_minimo,
-        tope_diario=parametros.tope_diario,
-        activa=True,
-        vigente_desde=ahora,
-    )
