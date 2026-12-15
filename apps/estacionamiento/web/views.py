@@ -26,6 +26,7 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.db import DatabaseError
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import pluralize
 from django.contrib.auth.views import PasswordChangeView
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -1309,7 +1310,7 @@ def _dibujos(metricas: dict) -> dict:
                 {
                     "etiqueta": f"{h:02d}",
                     "valor": conteo,
-                    "titulo": f"{h:02d}:00 h · {conteo} entradas",
+                    "titulo": f"{h:02d}:00 h · {conteo} entrada{pluralize(conteo)}",
                 }
                 for h, conteo in enumerate(horas["entradas"])
             ],
@@ -1332,7 +1333,8 @@ def _dibujos(metricas: dict) -> dict:
                 {
                     "etiqueta": dia["dia"][:3],
                     "valor": dia["entradas"],
-                    "titulo": f"{dia['dia']} · {dia['entradas']} entradas · "
+                    "titulo": f"{dia['dia']} · {dia['entradas']} "
+                    f"entrada{pluralize(dia['entradas'])} · "
                     f"${dia['ingreso']:,.2f}",
                 }
                 for dia in metricas["semana"]

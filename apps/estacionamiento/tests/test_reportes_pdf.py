@@ -21,6 +21,7 @@ import reportlab.rl_config
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
+from reportlab.graphics.shapes import String
 
 from apps.estacionamiento import graficos, reportes_pdf, services_caja, services_metricas
 from apps.estacionamiento.models import (
@@ -135,6 +136,15 @@ class TestGraficosSVG:
         assert 'class="grafico-envoltura"' in svg
         assert "min-width:600px" in svg
 
+    def test_un_eje_en_ceros_no_repite_etiquetas(self):
+        """Con todas las horas en cero, el eje dice 0, 1, 2, 3, 4 y no «0, 0, 0, 0, 1»."""
+        datos = [{"etiqueta": f"{h:02d}", "valor": 0, "titulo": f"{h}:00"} for h in range(24)]
+
+        svg = graficos.barras_verticales(datos)
+
+        for marca in ("0", "1", "2", "3", "4"):
+            assert f">{marca}</text>" in svg
+
     def test_la_barra_segmentada_sin_datos_no_divide_entre_cero(self):
         svg = graficos.barra_segmentada(
             [{"etiqueta": "Con cobro", "conteo": 0, "porcentaje": 0.0}]
@@ -225,12 +235,60 @@ def _escenario(tarifa, operador, duena=None):
     return turno
 
 
+def _un_cobro(tarifa, operador):
+    """Un solo boleto cobrado ayer: una entrada y una placa atendida."""
+    zona = timezone.get_current_timezone()
+    entrada = timezone.make_aware(
+        datetime.combine(timezone.localtime().date() - timedelta(days=1), time(9, 0)), zona
+    )
+    turno = Turno.objects.create(
+        operador=operador, estado=EstadoTurno.CERRADO, fondo_inicial=Decimal("0.00"),
+        abierto_en=entrada - timedelta(hours=1), cerrado_en=entrada + timedelta(hours=3),
+        efectivo_declarado=Decimal("30.00"), total_cobrado=Decimal("30.00"),
+        efectivo_esperado=Decimal("30.00"), diferencia=Decimal("0.00"),
+        folios_cobrados=1, folios_cortesia=0, resumen={},
+    )
+    Folio.objects.create(
+        placa="UNICA01", tarifa=tarifa, turno=turno, estado=EstadoFolio.CERRADO,
+        entrada_en=entrada, salida_en=entrada + timedelta(hours=1), minutos=60,
+        importe=Decimal("30.00"), pago_recibido=Decimal("30.00"),
+        tarifa_cuota_hora=tarifa.cuota_hora,
+        operador_entrada=operador, operador_salida=operador,
+    )
+    return turno
+
+
 def _construir(desde, hasta, solicitado_por="duena") -> bytes:
     metricas = services_metricas.metricas_por_rango(desde, hasta)
     resumen = services_caja.reporte_por_rango(desde, hasta)
     return reportes_pdf.construir_reporte(
         metricas, resumen=resumen, solicitado_por=solicitado_por
     )
+
+
+class TestEjesDelPDF:
+    """Los gráficos del PDF comparten escala con los de la pantalla."""
+
+    @staticmethod
+    def _textos(dibujo) -> list[str]:
+        return [forma.text for forma in dibujo.contents if isinstance(forma, String)]
+
+    def test_un_eje_en_ceros_no_repite_etiquetas(self):
+        datos = [{"etiqueta": f"{h:02d}", "valor": 0} for h in range(24)]
+
+        textos = self._textos(reportes_pdf.grafico_columnas(datos))
+
+        assert textos[:5] == ["0", "1", "2", "3", "4"]
+
+    def test_un_eje_de_importes_en_ceros_tampoco(self):
+        datos = [{"etiqueta": f"{h:02d}", "valor": Decimal("0")} for h in range(24)]
+
+        # El mismo formato que usa el reporte para «Ingreso por hora de cobro».
+        textos = self._textos(
+            reportes_pdf.grafico_columnas(datos, formato=lambda v: f"${int(v):,}")
+        )
+
+        assert textos[:5] == ["$0", "$1", "$2", "$3", "$4"]
 
 
 class TestDocumento:
@@ -282,6 +340,22 @@ class TestDocumento:
         assert b"corregidos" in pdf
         assert b"-$140.00" in pdf        # lo declarado al cerrar
         assert b"+$140.00" in pdf        # lo que movió la corrección
+
+    def test_una_entrada_se_dice_en_singular(self, tarifa, cajero, sin_comprimir):
+        """El escenario tiene una entrada por hora: «con 1 entrada», no «1 entradas»."""
+        _escenario(tarifa, cajero)
+
+        pdf = _construir(*_rango())
+
+        assert b"con 1 entrada:" in pdf
+        assert b"1 entradas" not in pdf
+
+    def test_una_placa_atendida_se_dice_en_singular(self, tarifa, cajero, sin_comprimir):
+        _un_cobro(tarifa, cajero)
+
+        pdf = _construir(*_rango())
+
+        assert b"de 1 placa atendida y" in pdf
 
     def test_el_pdf_y_la_pantalla_salen_del_mismo_calculo(self, tarifa, cajero):
         """
@@ -349,6 +423,20 @@ class TestPantallaYDescarga:
         assert "Clientes frecuentes" in contenido
         assert "<svg" in contenido
         assert "Descargar PDF para mandar" in contenido
+
+    def test_la_pantalla_tambien_dice_una_entrada_en_singular(
+        self, client, duena, tarifa, cajero
+    ):
+        _un_cobro(tarifa, cajero)
+        client.force_login(duena)
+
+        contenido = client.get(
+            reverse("web:metricas"), {"desde": _rango()[0].date(), "hasta": _rango()[1].date()}
+        ).content.decode()
+
+        assert "con 1 entrada:" in contenido
+        assert "1 entradas" not in contenido
+        assert " ".join("1 placa\n    atendida".split()) in " ".join(contenido.split())
 
     def test_el_pdf_se_descarga_y_no_se_guarda_en_cache(
         self, client, duena, tarifa, cajero

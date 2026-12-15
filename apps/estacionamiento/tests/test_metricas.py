@@ -140,12 +140,22 @@ class TestEscalaDelEje:
         [
             ([Decimal("1837.44")], Decimal("2000")),
             ([Decimal("7")], Decimal("8")),
-            ([Decimal("0")], Decimal("1")),
-            ([], Decimal("1")),
+            # Sin datos el tope es 4 (paso 1) y no 1: con tope 1 las marcas
+            # 0.25, 0.5 y 0.75 se imprimían redondeadas como «0, 0, 0, 1».
+            ([Decimal("0")], Decimal("4")),
+            ([], Decimal("4")),
         ],
     )
     def test_redondea_a_una_cifra_legible(self, valores, tope):
         assert escala(valores) == tope
+
+    @pytest.mark.parametrize("valores", [[], [Decimal("0")], [Decimal("1")], [Decimal("3")]])
+    def test_las_marcas_son_enteras_aun_sin_datos(self, valores):
+        """Cada marca del eje es un entero distinto: nunca «0, 0, 0, 1»."""
+        tope = escala(valores, divisiones=4)
+        marcas = [tope * i / 4 for i in range(5)]
+        assert all(marca == int(marca) for marca in marcas)
+        assert len(set(marcas)) == 5
 
     def test_el_tope_siempre_cubre_el_maximo(self):
         for valor in [1, 9, 11, 99, 101, 999, 1001, 48731]:

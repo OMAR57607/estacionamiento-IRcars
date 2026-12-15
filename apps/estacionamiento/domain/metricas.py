@@ -179,12 +179,15 @@ def escala(valores, divisiones: int = 4) -> Decimal:
     máximo, de modo que las divisiones intermedias también caigan en cifras
     legibles.
 
-    Devuelve 1 cuando no hay datos o todos son cero: un eje de altura cero
-    produciría una división por cero al dibujar.
+    Devuelve `divisiones` (paso de 1) cuando no hay datos o todos son cero: un
+    eje de altura cero produciría una división por cero al dibujar. Antes
+    devolvía 1, y sus cuatro divisiones (0.25, 0.5, 0.75) se imprimían
+    redondeadas como «0, 0, 0, 1»: un eje que se contradecía a sí mismo.
+    Con paso 1 las marcas son 0, 1, 2, 3, 4, igual que con datos pequeños.
     """
     maximo = max((Decimal(v or 0) for v in valores), default=Decimal("0"))
     if maximo <= 0:
-        return Decimal("1")
+        return Decimal(divisiones)
 
     # Se busca el paso de la cuadrícula y el tope se deriva de él, en lugar de
     # redondear el tope y dividirlo: así las divisiones son exactas y no

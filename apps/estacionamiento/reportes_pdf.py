@@ -28,6 +28,9 @@ import io
 import logging
 from decimal import Decimal
 
+# El mismo filtro que usa la pantalla de Métricas: así el PDF y la pantalla
+# concuerdan en «1 entrada» y «2 entradas».
+from django.template.defaultfilters import pluralize
 from django.utils import timezone
 from reportlab.graphics.shapes import Drawing, Line, Rect, String
 from reportlab.lib import colors
@@ -462,7 +465,8 @@ def construir_reporte(metricas: dict, *, resumen: dict, solicitado_por: str = ""
     else:
         frase = (
             f"La hora de mayor afluencia es la de las <b>{pico.etiqueta}</b>, con "
-            f"{pico.conteo} entradas: el {pico.porcentaje} % de todas las del periodo."
+            f"{pico.conteo} entrada{pluralize(pico.conteo)}: el {pico.porcentaje} % de "
+            "todas las del periodo."
         )
         if pico.hay_empate:
             otras = ", ".join(f"{h:02d}:00 h" for h in pico.empates)
@@ -590,8 +594,10 @@ def construir_reporte(metricas: dict, *, resumen: dict, solicitado_por: str = ""
         Paragraph("Clientes frecuentes", estilos["seccion"]),
         Paragraph(
             f"Placas con {clientes['minimo_visitas']} visitas o más dentro del periodo. "
-            f"Son {clientes['placas_frecuentes']} de {clientes['placas_atendidas']} placas "
-            f"atendidas y aportan {pesos(clientes['gasto_frecuentes'])}, el "
+            f"Son {clientes['placas_frecuentes']} de {clientes['placas_atendidas']} "
+            f"placa{pluralize(clientes['placas_atendidas'])} "
+            f"atendida{pluralize(clientes['placas_atendidas'])} y aportan "
+            f"{pesos(clientes['gasto_frecuentes'])}, el "
             f"{clientes['parte_del_ingreso']} % del ingreso. La placa identifica al "
             "vehículo, no a la persona: un cambio de placa interrumpe la serie.",
             estilos["hallazgo"],
