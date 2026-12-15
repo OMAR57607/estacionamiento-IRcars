@@ -25,7 +25,7 @@ segno==1.6.6                    # Generador de códigos QR en Python puro. Se
                                 # PNG y SVG por sí mismo.
 
 # --- Reporte de operación en PDF ---------------------------------------------
-reportlab==4.2.5                # Genera el PDF de métricas y dibuja sus
+reportlab==5.1.3                # Genera el PDF de métricas y dibuja sus
                                 # gráficos de forma vectorial, sin convertirlos
                                 # a imagen: el archivo pesa una fracción, se
                                 # amplía sin pixelarse y los rótulos siguen
@@ -42,13 +42,14 @@ reportlab==4.2.5                # Genera el PDF de métricas y dibuja sus
                                 # existe precisamente para mandarse.
                                 #
                                 # Arrastra Pillow, que aquí no se usa pero es
-                                # dependencia declarada de reportlab 4.x y no
+                                # dependencia declarada de reportlab 4.x y 5.x y no
                                 # puede evitarse. Era el precio de la opción
                                 # más ligera disponible.
 pillow==13.0.0                  # Dependencia de reportlab, fijada aquí a
                                 # propósito aunque nada la importe.
                                 #
-                                # reportlab solo pide «pillow>=9.0.0», de modo
+                                # reportlab solo pide «pillow>=9.0.0» (desde
+                                # 5.x, «pillow>=13.0.0»), de modo
                                 # que sin esta línea cada despliegue instala la
                                 # versión más nueva que exista ese día: el
                                 # mismo commit produce entornos distintos y una
@@ -62,6 +63,10 @@ pillow==13.0.0                  # Dependencia de reportlab, fijada aquí a
                                 # versiones de la misma librería en un mismo
                                 # repositorio son dos verdades, y acaban
                                 # divergiendo.
+charset-normalizer==3.5.3       # Dependencia nueva de reportlab 5.x (detecta
+                                # la codificación de textos que lee). Se fija
+                                # por la misma razón que Pillow: que el mismo
+                                # commit instale siempre lo mismo.
 
 # --- Calidad y pruebas -------------------------------------------------------
 pytest==9.2.0
