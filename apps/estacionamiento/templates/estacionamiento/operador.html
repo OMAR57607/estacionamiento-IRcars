@@ -49,13 +49,17 @@
 
   <div class="tarjeta">
     <h2>Contraseña</h2>
+    {% comment %} La propia no se restablece desde aquí: esta ficha no pide la
+       actual, y cambiarla cerraría la sesión en curso. {% endcomment %}
+    {% if es_uno_mismo %}
+    <p class="ayuda">
+      Su propia contraseña se cambia en
+      <a href="{% url 'web:clave' %}">Cambiar contraseña</a>, que pide la actual.
+    </p>
+    {% else %}
     <p class="ayuda">
       Para cuando el operador la olvidó. No se le pide la actual, así que
       entréguesela en persona y pídale que la cambie al entrar.
-      {% if es_uno_mismo %}
-        Para la suya propia es mejor la pantalla de cambio de contraseña, que
-        sí pide la actual.
-      {% endif %}
     </p>
 
     <form method="post">
@@ -70,6 +74,7 @@
 
       <button type="submit" class="boton secundario">Restablecer contraseña</button>
     </form>
+    {% endif %}
   </div>
 
   <div class="tarjeta">
