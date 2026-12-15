@@ -1,6 +1,6 @@
 # --- Núcleo de la aplicación -------------------------------------------------
 Django==5.2.20
-tzdata==2026.2                  # Base de datos horaria IANA. IMPRESCINDIBLE en
+tzdata==2026.6                  # Base de datos horaria IANA. IMPRESCINDIBLE en
                                 # Windows: el modulo zoneinfo de Python la busca
                                 # en el sistema operativo, y Windows no la
                                 # incluye. Sin este paquete, TIME_ZONE
@@ -8,12 +8,12 @@ tzdata==2026.2                  # Base de datos horaria IANA. IMPRESCINDIBLE en
                                 # ZoneInfoNotFoundError y la aplicacion no
                                 # arranca. En Linux es inofensivo.
 djangorestframework==3.18.3
-django-environ==0.11.2          # Configuración por variables de entorno (12-factor)
+django-environ==0.14.0          # Configuración por variables de entorno (12-factor)
 psycopg[binary]==3.3.10         # Driver PostgreSQL
 
 # --- Servidor de aplicación (uso en sitio / producción) ----------------------
 gunicorn==23.0.0
-whitenoise[brotli]==6.8.2       # Archivos estáticos sin servidor web adicional
+whitenoise[brotli]==6.12.0      # Archivos estáticos sin servidor web adicional
 
 # --- Boleto del cliente por código QR ---------------------------------------
 segno==1.6.6                    # Generador de códigos QR en Python puro. Se
