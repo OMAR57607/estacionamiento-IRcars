@@ -7,7 +7,11 @@
 # que el de desarrollo se filtre a producción.
 
 # Imagen slim: menor superficie de ataque y arranque más rápido que la completa.
-FROM python:3.12-slim
+#
+# La versión de Python debe ser la misma que `python-version` en
+# .github/workflows/pruebas.yml y salud.yml: CI solo garantiza lo que prueba.
+# Estuvieron desalineadas (aquí 3.12, en CI 3.13) sin que nada lo detectara.
+FROM python:3.14-slim
 
 # Sin .pyc en disco y salida sin búfer: los logs aparecen en tiempo real en
 # `docker compose logs` y en el panel de Railway, requisito básico de

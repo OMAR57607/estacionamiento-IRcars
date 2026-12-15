@@ -9,7 +9,7 @@ tzdata==2026.2                  # Base de datos horaria IANA. IMPRESCINDIBLE en
                                 # arranca. En Linux es inofensivo.
 djangorestframework==3.18.3
 django-environ==0.11.2          # Configuración por variables de entorno (12-factor)
-psycopg[binary]==3.2.3          # Driver PostgreSQL
+psycopg[binary]==3.3.10         # Driver PostgreSQL
 
 # --- Servidor de aplicación (uso en sitio / producción) ----------------------
 gunicorn==23.0.0
