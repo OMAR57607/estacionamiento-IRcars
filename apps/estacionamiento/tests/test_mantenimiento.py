@@ -163,6 +163,32 @@ class TestControl:
             with tx.atomic():
                 services_mantenimiento.respaldar_base()
 
+    def test_la_transaccion_se_niega_en_cualquier_motor(self, monkeypatch):
+        # La regla de uso no depende del motor. Si solo se exigiera en SQLite,
+        # un llamado mal colocado pasaría inadvertido contra PostgreSQL y
+        # aparecería como un cuelgue en la instalación local. Se simula el
+        # motor para que el CI, que corre con SQLite, también lo vigile.
+        from django.db import connection
+        from django.db import transaction as tx
+
+        monkeypatch.setattr(connection, "vendor", "postgresql")
+        with pytest.raises(ErrorConfiguracion):
+            with tx.atomic():
+                services_mantenimiento.respaldar_base()
+
+    # Sin transacción envolvente: es la condición en la que el respaldo se
+    # llama de verdad, antes de empezar a borrar.
+    @pytest.mark.django_db(transaction=True)
+    def test_fuera_de_sqlite_no_hay_copia_que_hacer(self, monkeypatch, tmp_path):
+        # En el servidor el respaldo es tarea de la infraestructura: el
+        # servicio responde que no hizo copia y no deja archivos sueltos.
+        from django.db import connection
+
+        monkeypatch.setattr(connection, "vendor", "postgresql")
+        destino = tmp_path / "respaldo.sqlite3"
+        assert services_mantenimiento.respaldar_base(destino) is None
+        assert not destino.exists()
+
     def test_exige_un_operador_identificado(self, con_movimientos):
         # Queda registrado a nombre de quien lo ejecuta; sin nombre, el
         # registro no sirve de nada.

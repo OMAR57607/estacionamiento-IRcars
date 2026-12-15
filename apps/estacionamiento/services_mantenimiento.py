@@ -72,19 +72,28 @@ def respaldar_base(destino: Path | None = None) -> Path | None:
     Se usa `Connection.backup` y no `shutil.copy` a propósito: con el diario
     WAL activo, parte de lo escrito recientemente está fuera del archivo
     principal, y una copia plana lo perdería sin avisar.
-    """
-    if connection.vendor != "sqlite":
-        return None
 
+    Llamarla dentro de una transacción es un error en cualquier motor, no solo
+    en SQLite: la regla de uso es la misma aunque en PostgreSQL no haya copia
+    que hacer.
+    """
     # La API de respaldo de SQLite reintenta en bucle mientras la base de
     # origen esté bloqueada, y una transacción abierta la bloquea: dentro de
     # un `atomic` esto no fallaría, se quedaría colgado para siempre. Más vale
     # un error que lo diga que una aplicación congelada sin explicación.
+    #
+    # Se comprueba antes que el motor a propósito. Si solo se exigiera en
+    # SQLite, un llamado mal colocado pasaría inadvertido en el servidor y en
+    # las pruebas contra PostgreSQL, y aparecería como un cuelgue justo en la
+    # instalación local de la caseta, que es donde el respaldo sí se hace.
     if connection.in_atomic_block:
         raise ErrorConfiguracion(
             "El respaldo no puede hacerse dentro de una transacción abierta. "
             "Debe ejecutarse antes de empezar a borrar."
         )
+
+    if connection.vendor != "sqlite":
+        return None
 
     if destino is None:
         origen = Path(settings.DATABASES["default"]["NAME"])
