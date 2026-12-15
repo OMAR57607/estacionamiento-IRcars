@@ -45,7 +45,7 @@ from .. import (
     services_metricas,
     services_pensiones,
 )
-from ..domain.exceptions import ErrorDominio, VehiculoYaDentro
+from ..domain.exceptions import ErrorDominio, FolioNoEncontrado, VehiculoYaDentro
 from ..domain.tarifas import ParametrosTarifa, cotizar
 from ..models import EstadoFolio, EstadoTurno, Folio, Tarifa, TipoVehiculo, Turno
 from .forms import (
@@ -716,11 +716,30 @@ def _procesar_cancelacion(request):
 
 
 @login_required
+@require_safe
 def cancelar(request, uuid):
-    """Pantalla de confirmación de cancelación, con captura del motivo."""
+    """
+    Pantalla de confirmación de cancelación, con captura del motivo.
+
+    Un enlace viejo —un boleto que ya no existe, o que ya se cobró o canceló—
+    vuelve a la caja con el aviso. Antes, el inexistente terminaba en un
+    error 500, y el cerrado mostraba un formulario que al enviarse fallaba.
+    """
+    try:
+        folio = services.obtener_folio(uuid)
+    except FolioNoEncontrado as exc:
+        messages.error(request, str(exc))
+        return redirect("web:caja")
+    if folio.estado != EstadoFolio.ABIERTO:
+        messages.info(
+            request,
+            f"El boleto de {folio.placa} ya está {folio.get_estado_display().lower()}: "
+            "solo se cancelan boletos abiertos.",
+        )
+        return redirect("web:caja")
+
     contexto = _contexto_base(request)
     contexto["seccion"] = "caja"
-    folio = services.obtener_folio(uuid)
     contexto.update(
         {"folio": folio, "form": CancelarFolioForm(initial={"folio": folio.uuid})}
     )
