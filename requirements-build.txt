@@ -5,4 +5,4 @@
 # versiona ya listo.
 
 # Icono y marca a partir del logotipo original (`scripts/generar_iconos.py`).
-pillow==12.3.0
+pillow==13.0.0
