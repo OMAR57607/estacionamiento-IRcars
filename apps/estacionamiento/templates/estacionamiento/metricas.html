@@ -258,7 +258,7 @@
     </div>
     {% if metricas.clientes.truncado %}
       <p class="ayuda">
-        Se listan los {{ metricas.clientes.top }} de mayor frecuencia, de
+        {% if metricas.clientes.top == 1 %}Se lista el de mayor frecuencia{% else %}Se listan los {{ metricas.clientes.top }} de mayor frecuencia{% endif %}, de
         {{ metricas.clientes.placas_frecuentes }} en total.
       </p>
     {% endif %}

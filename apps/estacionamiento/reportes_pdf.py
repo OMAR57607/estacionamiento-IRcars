@@ -638,8 +638,15 @@ def construir_reporte(metricas: dict, *, resumen: dict, solicitado_por: str = ""
             numericas=(1, 2, 3),
         ))
         if clientes["truncado"]:
+            # Con la lista en 1 decía «Se listan los 1»: mismo cuidado que los
+            # plurales de las entradas y las placas atendidas.
+            listados = (
+                "Se lista el de mayor frecuencia"
+                if clientes["top"] == 1
+                else f"Se listan los {clientes['top']} de mayor frecuencia"
+            )
             partes.append(Paragraph(
-                f"Se listan los {clientes['top']} de mayor frecuencia; hay "
+                f"{listados}; hay "
                 f"{clientes['placas_frecuentes']} en total. El detalle completo está "
                 "en la exportación a CSV.",
                 estilos["nota"],
