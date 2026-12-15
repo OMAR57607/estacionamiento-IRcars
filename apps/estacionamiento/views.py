@@ -20,58 +20,28 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
-from .domain.tarifas import ParametrosTarifa
 from .models import Cajon, EstadoFolio, Folio, Tarifa
 from .serializers import (
     CajonSerializer,
     CancelacionSerializer,
     EntradaSerializer,
     FolioSerializer,
-    NuevaTarifaSerializer,
     SalidaSerializer,
     TarifaSerializer,
 )
 
 
-class TarifaViewSet(
-    mixins.CreateModelMixin,
-    mixins.RetrieveModelMixin,
-    mixins.ListModelMixin,
-    viewsets.GenericViewSet,
-):
+class TarifaViewSet(viewsets.ModelViewSet):
     """
     Administración del cuadro tarifario.
 
     Restringido a personal administrativo: el precio es el parámetro más
     sensible del sistema y no debe ser modificable desde una caja.
-
-    No se exponen `update` ni `destroy`, por la misma razón que en los folios.
-    Era un `ModelViewSet` completo, y editar el precio vigente en su propio
-    registro cambiaba lo que pagarían los vehículos que ya estaban dentro: el
-    folio abierto apunta a esa tarifa como fotografía del precio que se le
-    exhibió al entrar. Un precio nuevo se da de alta con `POST`, que pasa por
-    el mismo caso de uso que la pantalla: valida con el motor de cobro,
-    desactiva el anterior del mismo tipo, todo en una transacción, y deja
-    constancia en la bitácora.
     """
 
-    queryset = Tarifa.objects.order_by("-vigente_desde")
+    queryset = Tarifa.objects.all()
     serializer_class = TarifaSerializer
     permission_classes = [IsAdminUser]
-
-    def create(self, request, *args, **kwargs):
-        """POST /tarifas/ — Pone en vigencia un precio nuevo para un tipo."""
-        datos = NuevaTarifaSerializer(data=request.data)
-        datos.is_valid(raise_exception=True)
-        valores = dict(datos.validated_data)
-        tipo = valores.pop("tipo_vehiculo")
-        # `ErrorConfiguracion` del motor se traduce a 400 en `api_errors`.
-        tarifa = services.cambiar_precio(
-            parametros=ParametrosTarifa(**valores),
-            tipo_vehiculo=tipo,
-            operador=request.user,
-        )
-        return Response(TarifaSerializer(tarifa).data, status=status.HTTP_201_CREATED)
 
 
 class CajonViewSet(viewsets.ModelViewSet):

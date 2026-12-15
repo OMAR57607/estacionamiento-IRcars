@@ -8,17 +8,11 @@ sin duplicar datos— para que pueda usarse sin temor en un entorno local.
 Uso:
     python manage.py sembrar_demo
     python manage.py sembrar_demo --automoviles 40 --motocicletas 10
-
-Solo corre con `DJANGO_DEBUG=True`. Crea un usuario con una contraseña que
-está escrita en este archivo y en el README: ejecutado por error contra la
-base de producción, dejaría una puerta abierta a la caja. Para usarlo a
-propósito sin modo de depuración existe `--permitir-sin-debug`.
 """
 from decimal import Decimal
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
@@ -35,21 +29,9 @@ class Command(BaseCommand):
         parser.add_argument("--cuota-hora", type=Decimal, default=Decimal("30.00"))
         parser.add_argument("--cortesia", type=int, default=15)
         parser.add_argument("--tope-diario", type=Decimal, default=Decimal("250.00"))
-        parser.add_argument(
-            "--permitir-sin-debug",
-            action="store_true",
-            help="Siembra aunque DJANGO_DEBUG esté apagado. Nunca en producción.",
-        )
 
     @transaction.atomic
     def handle(self, *args, **opciones):
-        if not settings.DEBUG and not opciones["permitir_sin_debug"]:
-            raise CommandError(
-                "sembrar_demo crea un usuario con contraseña conocida y solo "
-                "corre con DJANGO_DEBUG=True. Si de verdad lo quiere aquí, "
-                "use --permitir-sin-debug."
-            )
-
         # --- Tarifa ---------------------------------------------------------
         # Si ya hay un precio de automóvil en uso —lo fijó la dueña, o una
         # siembra anterior—, se respeta. Antes se creaba «General» de todos

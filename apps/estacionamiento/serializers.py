@@ -10,18 +10,15 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .models import Cajon, Folio, Tarifa, TipoCajon, TipoVehiculo
+from .models import Cajon, Folio, Tarifa, TipoCajon
 
 
 class TarifaSerializer(serializers.ModelSerializer):
-    """Lectura del cuadro tarifario. Un precio no se edita: se reemplaza."""
-
     class Meta:
         model = Tarifa
         fields = [
             "id",
             "nombre",
-            "tipo_vehiculo",
             "cuota_hora",
             "minutos_cortesia",
             "fraccion_minutos",
@@ -32,40 +29,7 @@ class TarifaSerializer(serializers.ModelSerializer):
             "vigente_desde",
             "creada_en",
         ]
-        read_only_fields = fields
-
-
-class NuevaTarifaSerializer(serializers.Serializer):
-    """
-    Precio nuevo para un tipo de vehículo.
-
-    Los rangos son los del formulario de la pantalla de precio. La regla que
-    manda sigue siendo la del motor (`ParametrosTarifa`), que el servicio
-    vuelve a aplicar: aquí solo se rechaza a tiempo lo que no tiene forma.
-    El nombre, la vigencia y la activación no se reciben: los pone el
-    servicio, igual que en la pantalla.
-    """
-
-    tipo_vehiculo = serializers.ChoiceField(
-        choices=TipoVehiculo.choices, default=TipoVehiculo.AUTOMOVIL
-    )
-    cuota_hora = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=Decimal("0.00")
-    )
-    minutos_cortesia = serializers.IntegerField(min_value=0, default=0)
-    fraccion_minutos = serializers.IntegerField(min_value=1, max_value=60, default=1)
-    minutos_tolerancia = serializers.IntegerField(min_value=0, max_value=59, default=0)
-    cobro_minimo = serializers.DecimalField(
-        max_digits=10, decimal_places=2, min_value=Decimal("0.00"), default=Decimal("0.00")
-    )
-    tope_diario = serializers.DecimalField(
-        max_digits=10,
-        decimal_places=2,
-        min_value=Decimal("0.00"),
-        required=False,
-        allow_null=True,
-        default=None,
-    )
+        read_only_fields = ["id", "creada_en"]
 
 
 class CajonSerializer(serializers.ModelSerializer):
