@@ -100,8 +100,8 @@ al boleto público, a la API ni a la bitácora.
 
 Los 28 casilleros de la caseta se rentan por tiempo: **$10 la hora, $25 todo
 el día**. Se registran **desde la caja, con la misma lógica que los vehículos**:
-se teclea el número del locker (y, si se quiere, el nombre o la placa del
-cliente) y se pulsa *Rentar* o *Cobrar*; el servidor decide según el estado
+se teclea el número del locker (y, si se quiere, el **nombre de pila** del
+cliente —solo el nombre, sin apellidos— y aparte una placa u otra seña) y se pulsa *Rentar* o *Cobrar*; el servidor decide según el estado
 del locker. Debajo, *Lockers en uso* lista los rentados con su tiempo y su
 botón de cobro, como *Vehículos dentro*. El mueble completo está en la
 sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
@@ -119,6 +119,7 @@ sección *Lockers* (cabecera en escritorio; *Más* en el teléfono).
 | **Numeración del mueble** | 7 columnas × 4 filas, por renglones: 1–7 arriba, el 8 debajo del 1. La pantalla dibuja la misma rejilla que la pared |
 | **Precio** | Mismo motor que los boletos (`domain/lockers.py` → `tarifas.cotizar`): hora o fracción, sin tolerancia, y nunca más de $25 por cada 24 h iniciadas. Hasta 1 h = $10; 1 h 1 min a 2 h = $20; de 2 h 1 min a 24 h = $25 |
 | **Se cobra al recoger** | Entregar no exige turno; cobrar sí, y respeta el freno del turno de otra jornada. Devuelto dentro del primer minuto no se cobra |
+| **Datos del cliente** | Dos campos opcionales y separados: nombre de pila (solo letras, máximo 30, sin apellidos; lo valida el dominio) y placa u otra seña. Ninguno se escribe en la bitácora |
 | **Un cliente por locker** | Restricción única parcial: una renta abierta por locker |
 | **Precio exhibido al rentar** | La renta apunta al precio vigente al entregarla y al cobrar copia sus cifras |
 | **Corte de caja** | Renglón propio «Lockers cobrados» en el turno, el comprobante, la corrección, el histórico y Reportes. En el turno abierto solo se dice cuántos, nunca cuánto |

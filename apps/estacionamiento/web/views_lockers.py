@@ -125,7 +125,21 @@ def detalle(request, numero: int):
     return render(request, "estacionamiento/lockers/detalle.html", contexto)
 
 
-def _entregar(request, numero: int, referencia: str, *, si_falla):
+def _primer_error(form, por_omision: str) -> str:
+    """
+    El primer error del formulario, en el orden de sus campos.
+
+    La captura vuelve a la caja con un mensaje y no dibuja el formulario con
+    errores, así que el mensaje debe decir cuál campo falló y por qué.
+    """
+    for campo in form.fields:
+        errores = form.errors.get(campo)
+        if errores:
+            return errores[0]
+    return por_omision
+
+
+def _entregar(request, numero: int, datos: dict, *, si_falla):
     """
     Entrega el locker y lleva al comprobante; si no se puede, a `si_falla`.
 
@@ -135,7 +149,10 @@ def _entregar(request, numero: int, referencia: str, *, si_falla):
     """
     try:
         renta = services_lockers.rentar(
-            numero=numero, referencia=referencia, operador=request.user
+            numero=numero,
+            nombre=datos.get("nombre", ""),
+            referencia=datos.get("referencia", ""),
+            operador=request.user,
         )
     except ErrorDominio as exc:
         messages.error(request, str(exc))
@@ -152,12 +169,12 @@ def _entregar(request, numero: int, referencia: str, *, si_falla):
 def rentar(request, numero: int):
     form = RentaLockerForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Revise la referencia capturada.")
+        messages.error(request, _primer_error(form, "Revise los datos del cliente."))
         return redirect("web:locker", numero=numero)
     return _entregar(
         request,
         numero,
-        form.cleaned_data["referencia"],
+        form.cleaned_data,
         si_falla=redirect("web:locker", numero=numero),
     )
 
@@ -184,8 +201,7 @@ def captura(request):
     volver = redirect("web:caja")
     form = CapturaLockerForm(request.POST, auto_id="locker_%s")
     if not form.is_valid():
-        errores = form.errors.get("numero") or form.errors.get("referencia")
-        messages.error(request, errores[0] if errores else "Revise la captura del locker.")
+        messages.error(request, _primer_error(form, "Revise la captura del locker."))
         return volver
 
     numero = form.cleaned_data["numero"]
@@ -203,9 +219,7 @@ def captura(request):
 
     if accion == "rentar":
         if renta is None:
-            return _entregar(
-                request, numero, form.cleaned_data["referencia"], si_falla=volver
-            )
+            return _entregar(request, numero, form.cleaned_data, si_falla=volver)
         messages.info(
             request,
             f"El locker {numero} está en uso desde las "

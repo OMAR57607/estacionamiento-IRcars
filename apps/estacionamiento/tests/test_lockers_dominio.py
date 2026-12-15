@@ -123,3 +123,41 @@ class TestReglaEnPalabras:
         frases = " ".join(reglas.en_palabras(PRECIO))
         assert "hora o fracción" in frases
         assert "en proporción" not in frases
+
+
+class TestNombreDePila:
+    """
+    Solo el nombre de pila: letras, sin números ni apellidos de sobra.
+
+    Es el mínimo dato personal que sirve para llamar al cliente; una placa o
+    un teléfono capturados aquí serían otro dato, con su propio campo.
+    """
+
+    @pytest.mark.parametrize(
+        "capturado, guardado",
+        [
+            ("Laura", "Laura"),
+            ("  José   Luis ", "José Luis"),
+            ("Ana-María", "Ana-María"),
+            ("D'Angelo", "D'Angelo"),
+            ("Ñoño", "Ñoño"),
+            ("", ""),
+            (None, ""),
+            ("   ", ""),
+        ],
+    )
+    def test_acepta_y_normaliza(self, capturado, guardado):
+        from apps.estacionamiento.domain.lockers import normalizar_nombre_de_pila
+
+        assert normalizar_nombre_de_pila(capturado) == guardado
+
+    @pytest.mark.parametrize(
+        "capturado",
+        ["ABC123", "Laura 5", "laura@correo", "Ana--María", "-Ana", "Ana.", "x" * 31],
+    )
+    def test_rechaza_lo_que_no_es_un_nombre(self, capturado):
+        from apps.estacionamiento.domain.exceptions import NombreDePilaNoValido
+        from apps.estacionamiento.domain.lockers import normalizar_nombre_de_pila
+
+        with pytest.raises(NombreDePilaNoValido):
+            normalizar_nombre_de_pila(capturado)

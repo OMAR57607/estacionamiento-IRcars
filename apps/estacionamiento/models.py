@@ -1174,8 +1174,10 @@ class RentaLocker(models.Model):
     copia sus parámetros, para que el importe se explique solo aunque el
     precio cambie después.
 
-    `referencia` es lo que el operador anota para reconocer al cliente al
-    recoger (un nombre, una placa). Es opcional y no sale de la caja.
+    Para reconocer al cliente al recoger hay dos campos opcionales, que no
+    salen de la caja: `nombre` —solo el nombre de pila, para llamarlo— y
+    `referencia` —una placa u otra seña—. Van separados para que cada uno
+    guarde un solo tipo de dato: el nombre no admite apellidos ni números.
     """
 
     uuid = models.UUIDField(
@@ -1190,11 +1192,18 @@ class RentaLocker(models.Model):
         related_name="rentas",
         verbose_name="precio",
     )
+    nombre = models.CharField(
+        "nombre de pila",
+        max_length=30,
+        blank=True,
+        default="",
+        help_text="Solo el nombre, sin apellidos, para llamar al cliente al recoger.",
+    )
     referencia = models.CharField(
         "referencia del cliente",
         max_length=60,
         blank=True,
-        help_text="Nombre o placa para reconocer al cliente al recoger.",
+        help_text="Placa u otra seña para reconocer al cliente al recoger.",
     )
     estado = models.CharField(
         "estado", max_length=10, choices=EstadoRenta.choices, default=EstadoRenta.ABIERTA

@@ -28,7 +28,8 @@
 
   <p class="cifra">Nº {{ renta.locker.numero }}</p>
   <dl class="pares">
-    {% if renta.referencia %}<div><dt>Cliente</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
+    {% if renta.nombre %}<div><dt>Nombre</dt><dd>{{ renta.nombre }}</dd></div>{% endif %}
+      {% if renta.referencia %}<div><dt>Seña</dt><dd>{{ renta.referencia }}</dd></div>{% endif %}
     <div><dt>Rentado</dt><dd>{{ renta.entrada_en|date:"d/m/Y H:i" }}</dd></div>
     {% if renta.estado == 'CERRADA' %}
       <div><dt>Liberado</dt><dd>{{ renta.salida_en|date:"d/m/Y H:i" }}</dd></div>

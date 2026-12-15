@@ -266,11 +266,15 @@
         {{ form_locker.numero }}
       </div>
       <div>
+        <label for="{{ form_locker.nombre.id_for_label }}">{{ form_locker.nombre.label }}</label>
+        {{ form_locker.nombre }}
+      </div>
+      <div>
         <label for="{{ form_locker.referencia.id_for_label }}">{{ form_locker.referencia.label }}</label>
         {{ form_locker.referencia }}
       </div>
     </div>
-    <p class="ayuda">{{ form_locker.referencia.help_text }} «Cobrar» solo informa el importe: la renta se cierra después de recibir el efectivo.</p>
+    <p class="ayuda">Nombre y seña son opcionales: el nombre, sin apellidos. «Cobrar» solo informa el importe: la renta se cierra después de recibir el efectivo.</p>
     <div class="acciones-dobles">
       <button type="submit" name="accion" value="rentar" class="boton alto">Rentar</button>
       <button type="submit" name="accion" value="cobrar" class="boton alto fantasma">Cobrar</button>
@@ -284,6 +288,7 @@
       <li class="lista-fila">
         <span class="celda-principal">
           <span class="placa-chip">{{ fila.numero }}</span>
+          {% if fila.nombre %}<span class="referencia-locker nombre-locker">{{ fila.nombre }}</span>{% endif %}
           {% if fila.referencia %}<span class="referencia-locker">{{ fila.referencia }}</span>{% endif %}
         </span>
         <span class="celda-datos">

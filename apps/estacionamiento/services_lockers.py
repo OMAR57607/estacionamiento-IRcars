@@ -6,9 +6,9 @@ bloqueos, adscripción al turno, bitácora— y las cuentas las hace
 `domain/lockers.py`, que a su vez delega en el motor de tarifas. Las vistas no
 deciden nada de esto.
 
-Lo que no se escribe en la bitácora: la referencia del cliente. Puede ser un
-nombre, y la bitácora la leen más personas, durante más tiempo, que la
-pantalla de la caja. Para trazar basta el número de locker y el código de la
+Lo que no se escribe en la bitácora: el nombre de pila ni la referencia del
+cliente. Son datos personales, y la bitácora la leen más personas, durante
+más tiempo, que la pantalla de la caja. Para trazar basta el número de locker y el código de la
 renta.
 """
 from __future__ import annotations
@@ -158,6 +158,7 @@ def en_uso(ahora: datetime | None = None) -> list[dict]:
     return [
         {
             "numero": renta.locker.numero,
+            "nombre": renta.nombre,
             "referencia": renta.referencia,
             "entrada_en": renta.entrada_en,
             "minutos": dominio.minutos_transcurridos(renta.entrada_en, ahora),
@@ -192,6 +193,7 @@ def rentar(
     *,
     numero: int,
     referencia: str = "",
+    nombre: str = "",
     operador=None,
     momento: datetime | None = None,
 ) -> RentaLocker:
@@ -203,6 +205,9 @@ def rentar(
     """
     momento = momento or timezone.now()
     referencia = (referencia or "").strip()[:MAXIMO_REFERENCIA]
+    # Se valida aquí y no solo en el formulario: la API o un script también
+    # llegan a este caso de uso, y la regla del dato es del dominio.
+    nombre = dominio.normalizar_nombre_de_pila(nombre)
 
     locker = Locker.objects.select_for_update().filter(numero=numero).first()
     if locker is None:
@@ -221,6 +226,7 @@ def rentar(
             renta = RentaLocker.objects.create(
                 locker=locker,
                 tarifa=tarifa,
+                nombre=nombre,
                 referencia=referencia,
                 entrada_en=momento,
                 operador_entrada=operador,

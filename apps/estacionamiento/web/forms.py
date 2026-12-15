@@ -19,6 +19,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 
 from ..domain.corte import MINIMO_JUSTIFICACION, justificacion_suficiente
+from ..domain.exceptions import NombreDePilaNoValido
+from ..domain.lockers import MAXIMO_NOMBRE_DE_PILA, normalizar_nombre_de_pila
 from ..models import TipoCajon, TipoVehiculo
 from ..services_metricas import MINIMO_VISITAS, TOP_CLIENTES
 
@@ -926,22 +928,47 @@ class RentaLockerForm(forms.Form):
 
     El número viene en la dirección y el precio lo decide el servidor: no hay
     nada más que el operador pueda —ni deba— elegir.
+
+    El nombre de pila y la referencia van en campos separados para que cada
+    uno guarde un solo tipo de dato. La regla del nombre es del dominio
+    (`normalizar_nombre_de_pila`); aquí se aplica para mostrar el error junto
+    al campo, y el servicio la vuelve a aplicar.
     """
 
+    nombre = forms.CharField(
+        max_length=MAXIMO_NOMBRE_DE_PILA,
+        required=False,
+        label="Nombre de pila",
+        help_text="Opcional. Solo el nombre, sin apellidos.",
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "autocomplete": "off",
+                "autocapitalize": "words",
+                "placeholder": "Ej. Laura",
+            }
+        ),
+    )
     referencia = forms.CharField(
         max_length=60,
         required=False,
-        label="Nombre o placa del cliente",
+        label="Placa u otra seña",
         help_text="Opcional. Para reconocerlo al recoger.",
         widget=forms.TextInput(
-            attrs={"class": "campo", "autocomplete": "off", "placeholder": "Ej. Laura · ABC123"}
+            attrs={"class": "campo", "autocomplete": "off", "placeholder": "Ej. ABC123 · gorra roja"}
         ),
     )
+
+    def clean_nombre(self) -> str:
+        try:
+            return normalizar_nombre_de_pila(self.cleaned_data.get("nombre"))
+        except NombreDePilaNoValido as exc:
+            raise forms.ValidationError(str(exc)) from exc
 
 
 class CapturaLockerForm(RentaLockerForm):
     """
-    Captura de lockers en la caja: número y, para rentar, la referencia.
+    Captura de lockers en la caja: número y, para rentar, nombre y referencia.
 
     La misma idea que la captura de placa: un campo y dos botones —Rentar y
     Cobrar—, y el servidor decide según el estado de ese locker. El rango no
@@ -968,7 +995,7 @@ class CapturaLockerForm(RentaLockerForm):
         ),
     )
 
-    field_order = ["numero", "referencia"]
+    field_order = ["numero", "nombre", "referencia"]
 
 
 class CobroLockerForm(forms.Form):

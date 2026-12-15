@@ -428,3 +428,64 @@ class TestCapturaEnCaja:
         html = client.get(respuesta["Location"]).content.decode()
         assert reverse("web:caja") in html
         assert "Volver a la caja" in html
+
+
+class TestNombreDePilaEnRenta:
+    def test_el_servicio_guarda_nombre_y_sena_por_separado(self, cajero):
+        renta = sl.rentar(numero=5, nombre="  laura ", referencia="ABC123", operador=cajero)
+        assert renta.nombre == "laura"
+        assert renta.referencia == "ABC123"
+
+    def test_el_servicio_rechaza_un_nombre_con_numeros(self, cajero):
+        from apps.estacionamiento.domain.exceptions import NombreDePilaNoValido
+
+        with pytest.raises(NombreDePilaNoValido):
+            sl.rentar(numero=5, nombre="ABC123", operador=cajero)
+        assert not RentaLocker.objects.exists()
+
+    def test_la_caja_renta_con_nombre_y_lo_muestra(self, client, cajero):
+        client.force_login(cajero)
+        client.post(
+            reverse("web:locker_captura"),
+            {"numero": 14, "nombre": "Sofía", "referencia": "gorra roja", "accion": "rentar"},
+        )
+        renta = RentaLocker.objects.get(locker__numero=14)
+        assert (renta.nombre, renta.referencia) == ("Sofía", "gorra roja")
+        caja = client.get(reverse("web:caja")).content.decode()
+        assert "Sofía" in caja and "gorra roja" in caja
+        comprobante = client.get(reverse("web:locker_renta", args=[renta.uuid])).content.decode()
+        assert "Nombre" in comprobante and "Sofía" in comprobante
+
+    def test_la_caja_rechaza_un_nombre_invalido_y_lo_dice(self, client, cajero):
+        client.force_login(cajero)
+        respuesta = client.post(
+            reverse("web:locker_captura"),
+            {"numero": 14, "nombre": "Laura 55", "accion": "rentar"},
+        )
+        assert respuesta["Location"] == reverse("web:caja")
+        assert not RentaLocker.objects.exists()
+        html = client.get(respuesta["Location"]).content.decode()
+        assert "El nombre de pila solo lleva letras" in html
+
+    def test_el_detalle_renta_con_nombre(self, client, cajero):
+        client.force_login(cajero)
+        detalle = client.get(reverse("web:locker", args=[3])).content.decode()
+        assert 'name="nombre"' in detalle
+        client.post(reverse("web:locker_rentar", args=[3]), {"nombre": "Pedro"})
+        assert RentaLocker.objects.get(locker__numero=3).nombre == "Pedro"
+
+    def test_el_nombre_no_va_a_la_bitacora(self, cajero, caplog):
+        import logging
+
+        with caplog.at_level(logging.INFO):
+            sl.rentar(numero=6, nombre="Valentina", referencia="XYZ987", operador=cajero)
+        assert "Valentina" not in caplog.text
+        assert "XYZ987" not in caplog.text
+
+    def test_el_nombre_se_escapa_en_la_caja(self, client, cajero):
+        # La regla del dominio ya impide signos; aun así, la plantilla escapa.
+        renta = sl.rentar(numero=1, operador=cajero)
+        RentaLocker.objects.filter(pk=renta.pk).update(nombre="<b>x</b>")
+        client.force_login(cajero)
+        html = client.get(reverse("web:caja")).content.decode()
+        assert "<b>x</b>" not in html

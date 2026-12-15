@@ -24,11 +24,12 @@ tope diario— con la regla que fijó el dueño, **hora o fracción**:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from .exceptions import ErrorConfiguracion
+from .exceptions import ErrorConfiguracion, NombreDePilaNoValido
 from .tarifas import Cotizacion, ParametrosTarifa, cotizar, minutos_transcurridos
 
 # --- Acomodo físico ----------------------------------------------------------
@@ -51,6 +52,45 @@ CUOTA_HORA_INICIAL = Decimal("10.00")
 TOPE_DIARIO_INICIAL = Decimal("25.00")
 # Hora o fracción: el bloque de cobro es la hora completa.
 FRACCION_MINUTOS = 60
+
+
+# --- Nombre de pila -----------------------------------------------------------
+#
+# Solo el nombre de pila, para llamar al cliente al recoger: «Laura», «José
+# Luis», «Ana-María». Sin apellidos a propósito: es el mínimo dato personal que
+# sirve para el fin, y un nombre completo junto a una hora de entrada ya
+# identifica a alguien. Por eso se rechazan números y signos —una placa o un
+# teléfono capturados aquí serían otro dato, que tiene su propio campo— y se
+# acota el largo a lo que ocupa un nombre, no un nombre con apellidos.
+
+MAXIMO_NOMBRE_DE_PILA = 30
+
+# Letras de cualquier alfabeto (con acentos y ñ), separadas por un espacio,
+# guion o apóstrofo: «José Luis», «Ana-María», «D'Angelo».
+_NOMBRE_DE_PILA = re.compile(r"[^\W\d_]+(?:[ '\-][^\W\d_]+)*")
+
+
+def normalizar_nombre_de_pila(texto: str | None) -> str:
+    """
+    El nombre de pila listo para guardarse, o cadena vacía si no se capturó.
+
+    Quita espacios de sobra y valida la forma. Lanza `NombreDePilaNoValido`
+    con un mensaje que el operador puede leer.
+    """
+    nombre = " ".join((texto or "").split())
+    if not nombre:
+        return ""
+    if len(nombre) > MAXIMO_NOMBRE_DE_PILA:
+        raise NombreDePilaNoValido(
+            f"El nombre de pila no debe pasar de {MAXIMO_NOMBRE_DE_PILA} caracteres: "
+            "anote solo el nombre, sin apellidos."
+        )
+    if not _NOMBRE_DE_PILA.fullmatch(nombre):
+        raise NombreDePilaNoValido(
+            "El nombre de pila solo lleva letras: la placa u otra seña va en su "
+            "propio campo."
+        )
+    return nombre
 
 
 def posicion(numero: int, columnas: int = COLUMNAS) -> tuple[int, int]:
