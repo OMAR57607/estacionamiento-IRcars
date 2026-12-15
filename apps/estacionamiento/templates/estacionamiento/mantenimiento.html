@@ -8,7 +8,7 @@
   <h2>Dejar la base como recién instalada</h2>
 
   <p class="ayuda mt-0">
-    Tras las pruebas de instalación quedan boletos y turnos que no
+    Tras las pruebas de instalación quedan boletos, turnos y cobros que no
     corresponden a ninguna operación real. Dejarlos envenena el primer corte
     de caja y cualquier reporte posterior, porque después nadie distingue un
     cobro de prueba de uno de verdad.
@@ -22,6 +22,9 @@
     <tbody>
       <tr><th>Boletos</th><td class="numero">{{ resumen.folios }}</td></tr>
       <tr><th>Turnos</th><td class="numero">{{ resumen.turnos }}</td></tr>
+      {% if resumen.rentas_locker %}<tr><th>Rentas de locker</th><td class="numero">{{ resumen.rentas_locker }}</td></tr>{% endif %}
+      {% if resumen.pagos_pension %}<tr><th>Pagos de pensión</th><td class="numero">{{ resumen.pagos_pension }}</td></tr>{% endif %}
+      {% if resumen.ajustes %}<tr><th>Correcciones de corte</th><td class="numero">{{ resumen.ajustes }}</td></tr>{% endif %}
     </tbody>
   </table>
 
@@ -30,6 +33,18 @@
       Hay <strong>{{ resumen.folios_abiertos }} vehículo(s) todavía dentro</strong>.
       Su registro de entrada se borrará con todo lo demás y no se les podrá
       cobrar la salida. Si alguno es real, cóbrelo o cancélelo antes.
+    </div>
+  {% endif %}
+
+  {% comment %} El cliente se queda; lo que se pierde es lo que pagó. Decirlo antes
+     evita que un pensionado real llegue y no esté cubierto sin que nadie
+     sepa por qué. {% endcomment %}
+  {% if resumen.pensiones_pagadas %}
+    <div class="aviso warning">
+      <strong>{{ resumen.pensiones_pagadas }} pensión(es) quedarán sin pagar.</strong>
+      Los clientes se conservan, pero sus pagos se borran con los turnos y su
+      vigencia se vacía. Si alguno es real, cóbrele de nuevo después; los de
+      prueba, delos de baja.
     </div>
   {% endif %}
 
@@ -46,6 +61,8 @@
       <tr><th>Su usuario y su contraseña</th><td>sí</td></tr>
       <tr><th>Los demás operadores</th><td>sí</td></tr>
       <tr><th>El precio en uso</th><td>sí</td></tr>
+      <tr><th>Las pensiones (clientes), sin sus pagos</th><td>sí</td></tr>
+      <tr><th>Los lockers</th><td>sí</td></tr>
     </tbody>
   </table>
 

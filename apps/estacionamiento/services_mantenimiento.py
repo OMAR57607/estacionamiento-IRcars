@@ -23,6 +23,12 @@ Tres decisiones gobiernan este módulo:
   movimiento y la única pieza cuya pérdida obliga a reinstalar. El precio
   vigente tampoco se toca: sin él la caseta no puede ni abrir.
 
+* **Las pensiones se conservan, pero sin pagar.** Sus pagos son dinero de
+  los turnos y se van con ellos. El cliente —nombre, placa, teléfono— se
+  queda: si era real, volver a darlo de alta cuesta más que cobrarle; si era
+  de prueba, se da de baja a mano. Su vigencia se vacía, porque sin pago que
+  la respalde sería una estancia gratis.
+
 Está pensado para retirarse cuando la operación madure —el dueño lo usa
 mientras atiende él mismo la caseta—, y por eso vive en su propio archivo en
 lugar de repartido entre los servicios existentes.
@@ -38,7 +44,17 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .domain.exceptions import ErrorConfiguracion
-from .models import EstadoFolio, EstadoTurno, Folio, RentaLocker, Tarifa, Turno
+from .models import (
+    AjusteCorte,
+    EstadoFolio,
+    EstadoTurno,
+    Folio,
+    PagoPension,
+    Pension,
+    RentaLocker,
+    Tarifa,
+    Turno,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +72,10 @@ def resumen_movimientos() -> dict:
         "folios_abiertos": Folio.objects.filter(estado=EstadoFolio.ABIERTO).count(),
         "turnos": Turno.objects.count(),
         "turnos_abiertos": Turno.objects.filter(estado=EstadoTurno.ABIERTO).count(),
+        "rentas_locker": RentaLocker.objects.count(),
+        "pagos_pension": PagoPension.objects.count(),
+        "ajustes": AjusteCorte.objects.count(),
+        "pensiones_pagadas": Pension.objects.filter(vigente_hasta__isnull=False).count(),
         "precios": Tarifa.objects.count(),
         "precios_historicos": Tarifa.objects.filter(activa=False).count(),
     }
@@ -118,7 +138,8 @@ def purgar_movimientos(
     respaldar: bool = True,
 ) -> dict:
     """
-    Borra boletos y turnos, conservando operadores y el precio vigente.
+    Borra boletos, turnos y todo lo que cuelga de ellos, conservando
+    operadores, precios vigentes y pensiones.
 
     `incluir_historico_precios` limpia además los precios ya desactivados, que
     después de unas pruebas suelen ser media docena de cifras que nunca
@@ -139,13 +160,26 @@ def purgar_movimientos(
     respaldo = respaldar_base() if respaldar else None
 
     with transaction.atomic():
-        # El orden lo imponen las claves foráneas `PROTECT`: los folios
-        # referencian turnos y tarifas, así que se van primero.
+        # El orden lo imponen las claves foráneas `PROTECT`: todo lo que
+        # referencia un turno se va antes que él. Si se agrega otro modelo que
+        # apunte a `Turno`, debe borrarse aquí: la prueba
+        # `test_cubre_todo_lo_que_referencia_un_turno` lo exige.
         folios, _ = Folio.objects.all().delete()
-        # Las rentas de locker también referencian turnos. El inventario de
-        # lockers y su precio vigente se conservan, como el de la caja.
-        RentaLocker.objects.all().delete()
+        # El inventario de lockers y su precio vigente se conservan, como el
+        # de la caja.
+        rentas_locker, _ = RentaLocker.objects.all().delete()
+        pagos_pension, _ = PagoPension.objects.all().delete()
+        # Las correcciones de corte son asientos sobre turnos que dejan de
+        # existir: sin el turno no corrigen nada.
+        ajustes, _ = AjusteCorte.objects.all().delete()
         turnos, _ = Turno.objects.all().delete()
+
+        # Sin pagos, ninguna vigencia está respaldada. Se vacía, que es lo
+        # mismo que «nunca se cobró»: la próxima entrada paga por hora o se
+        # le cobra la pensión, en lugar de entrar gratis.
+        pensiones_sin_pago = Pension.objects.filter(vigente_hasta__isnull=False).update(
+            vigente_hasta=None
+        )
 
         precios = 0
         if incluir_historico_precios:
@@ -154,6 +188,10 @@ def purgar_movimientos(
     resultado = {
         "folios_borrados": folios,
         "turnos_borrados": turnos,
+        "rentas_locker_borradas": rentas_locker,
+        "pagos_pension_borrados": pagos_pension,
+        "ajustes_borrados": ajustes,
+        "pensiones_sin_pago": pensiones_sin_pago,
         "precios_borrados": precios,
         "respaldo": str(respaldo) if respaldo else None,
     }
@@ -162,10 +200,15 @@ def purgar_movimientos(
     # aplicación y debe saltar a la vista al revisar la bitácora, sin que
     # nadie tenga que buscarla.
     logger.warning(
-        "Movimientos borrados | operador=%s folios=%s turnos=%s precios=%s respaldo=%s",
+        "Movimientos borrados | operador=%s folios=%s turnos=%s rentas_locker=%s "
+        "pagos_pension=%s ajustes=%s pensiones_sin_pago=%s precios=%s respaldo=%s",
         getattr(operador, "username", operador),
         resultado["folios_borrados"],
         resultado["turnos_borrados"],
+        resultado["rentas_locker_borradas"],
+        resultado["pagos_pension_borrados"],
+        resultado["ajustes_borrados"],
+        resultado["pensiones_sin_pago"],
         resultado["precios_borrados"],
         resultado["respaldo"],
     )
