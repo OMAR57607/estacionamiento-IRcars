@@ -48,8 +48,8 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          # La misma versión con que corre el servicio.
-          python-version: "3.13"
+          # La misma versión con que corre el servicio (FROM del Dockerfile).
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: requirements.txt
 
